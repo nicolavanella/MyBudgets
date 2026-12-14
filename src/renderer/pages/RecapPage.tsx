@@ -1,12 +1,27 @@
 import { useMemo } from 'react';
 import type { ChartConfiguration } from 'chart.js';
+import type { RecapRow } from '../../shared/types';
 import { ChartCanvas } from '../components/ChartCanvas';
+import { SortableTh } from '../components/SortableTh';
 import { api } from '../lib/api';
 import { formatNumber } from '../lib/format';
+import { sortRows } from '../lib/sort';
 import { useAsync } from '../lib/useAsync';
+import { useSort } from '../lib/useSort';
+
+/** Colonne del recap: chiave del dato, titolo e se è una percentuale. */
+const COLUMNS: { key: Exclude<keyof RecapRow, 'year'>; label: string; pct?: boolean }[] = [
+  { key: 'totalIncome', label: 'Entrate' }, { key: 'incomePriority0', label: 'Entrate P0' }, { key: 'incomeOther', label: 'Entrate altre' },
+  { key: 'totalExpense', label: 'Spese' }, { key: 'expensePriority0', label: 'Spese P0' }, { key: 'expensePriority1', label: 'Spese P1' },
+  { key: 'totalSaving', label: 'Risparmi' }, { key: 'totalInvestment', label: 'Investimenti' }, { key: 'totalWealth', label: 'Patrimonio' },
+  { key: 'expensePct', label: 'Spese %', pct: true }, { key: 'savingPct', label: 'Risp. %', pct: true },
+  { key: 'investmentPct', label: 'Inv. %', pct: true }, { key: 'savingRate', label: 'Tasso risparmio', pct: true },
+];
 
 export function RecapPage() {
   const { data, error } = useAsync(() => api.getRecap(), []);
+  const { sort, toggle } = useSort();
+  const rows = useMemo(() => sortRows(data ?? [], sort, (r, key) => Number(r[key as keyof RecapRow])), [data, sort]);
 
   const chart = useMemo<ChartConfiguration | null>(() => data && ({
     type: 'bar',
@@ -31,18 +46,15 @@ export function RecapPage() {
           <table>
             <thead>
               <tr>
-                <th>Anno</th>
-                {['Entrate', 'Entrate P0', 'Entrate altre', 'Spese', 'Spese P0', 'Spese P1', 'Risparmi', 'Investimenti', 'Patrimonio',
-                  'Spese %', 'Risp. %', 'Inv. %', 'Tasso risparmio'].map((h) => <th key={h} className="num">{h}</th>)}
+                <SortableTh label="Anno" sortKey="year" sort={sort} onSort={toggle} />
+                {COLUMNS.map((c) => <SortableTh key={c.key} label={c.label} sortKey={c.key} sort={sort} onSort={toggle} numeric />)}
               </tr>
             </thead>
             <tbody>
-              {(data ?? []).map((r) => (
+              {rows.map((r) => (
                 <tr key={r.year}>
                   <td>{r.year}</td>
-                  {[r.totalIncome, r.incomePriority0, r.incomeOther, r.totalExpense, r.expensePriority0, r.expensePriority1,
-                    r.totalSaving, r.totalInvestment, r.totalWealth].map((v, i) => <td key={i} className="num">{formatNumber(v)}</td>)}
-                  {[r.expensePct, r.savingPct, r.investmentPct, r.savingRate].map((v, i) => <td key={i} className="num">{formatNumber(v)}%</td>)}
+                  {COLUMNS.map((c) => <td key={c.key} className="num">{formatNumber(r[c.key])}{c.pct ? '%' : ''}</td>)}
                 </tr>
               ))}
               {data && data.length === 0 && <tr><td colSpan={14} className="empty">Nessun dato</td></tr>}

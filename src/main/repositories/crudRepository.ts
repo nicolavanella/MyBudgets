@@ -1,3 +1,4 @@
+import { categoryAllowed, CATEGORY_TYPE_LABELS, isCategoryType } from '../../shared/categoryTypes';
 import { ENTITIES, type EntityKey, type EntityMeta, type FieldMeta, type LookupKey } from '../../shared/entities';
 import type { Period, Row } from '../../shared/types';
 import { isForeignKeyError, nowSql, type Database, type SqlValue } from '../db/database';
@@ -108,7 +109,7 @@ export class CrudRepository {
     const existing = await this.get(key, userId, id);
     if (!existing) throw notFoundError(`${meta.label} non trovato/a`);
 
-    const clean = await this.validate(meta, userId, data, 'update');
+    const clean = await this.validate(meta, userId, data, 'update', existing);
     // Le regole tra campi vanno verificate sul risultato finale (esistente + modifiche).
     crossFieldRules(meta, { ...existing, ...clean });
 
@@ -155,7 +156,7 @@ export class CrudRepository {
    * In creazione applica i default e richiede i campi obbligatori; in modifica
    * considera solo i campi presenti (aggiornamento parziale).
    */
-  private async validate(meta: EntityMeta, userId: number, data: Row, mode: 'create' | 'update'): Promise<Row> {
+  private async validate(meta: EntityMeta, userId: number, data: Row, mode: 'create' | 'update', existing?: Row): Promise<Row> {
     const out: Row = {};
     for (const field of meta.fields) {
       let raw = data[field.name];
@@ -167,13 +168,18 @@ export class CrudRepository {
         out[field.name] = null;
         continue;
       }
-      out[field.name] = await this.coerce(field, raw, userId);
+      out[field.name] = await this.coerce(field, raw, userId, { meta, existing });
     }
     if (mode === 'create') crossFieldRules(meta, out);
     return out;
   }
 
-  private async coerce(field: FieldMeta, raw: unknown, userId: number): Promise<SqlValue> {
+  private async coerce(
+    field: FieldMeta,
+    raw: unknown,
+    userId: number,
+    ctx: { meta: EntityMeta; existing?: Row },
+  ): Promise<SqlValue> {
     switch (field.type) {
       case 'text':
       case 'textarea': {
@@ -201,6 +207,14 @@ export class CrudRepository {
         throw validationError(`${field.label}: valore non valido`, field.name);
       }
       case 'select': {
+        // Elenco fisso di valori (es. tipo del gruppo di categorie)
+        if (field.options) {
+          const text = String(raw).trim();
+          if (!field.options.some((o) => o.value === text)) {
+            throw validationError(`${field.label}: valore non ammesso`, field.name);
+          }
+          return text;
+        }
         const lookup = LOOKUP_TABLES[field.lookup as LookupKey];
         const value: SqlValue =
           lookup.idColumn === 'code' ? String(raw).trim() : parseNumber(raw, field);
@@ -213,8 +227,32 @@ export class CrudRepository {
         if (!(await this.db.queryOne(sql, params))) {
           throw validationError(`${field.label}: valore inesistente`, field.name);
         }
+        await this.checkCategoryType(field, value as number, ctx);
         return value;
       }
+    }
+  }
+
+  /**
+   * Una spesa accetta solo categorie di gruppi «Spesa» (o Generici), un'entrata
+   * solo «Entrata», ecc. Il controllo si applica in creazione e quando la
+   * categoria viene CAMBIATA: i record esistenti con una categoria di tipo
+   * diverso restano modificabili senza dover cambiare categoria.
+   */
+  private async checkCategoryType(field: FieldMeta, categoryId: number, ctx: { meta: EntityMeta; existing?: Row }) {
+    const required = ctx.meta.categoryType;
+    if (field.lookup !== 'category' || !required) return;
+    if (ctx.existing && Number(ctx.existing[field.name]) === categoryId) return;
+    const row = await this.db.queryOne<{ type: string }>(
+      'SELECT g.`type` AS type FROM `category` c JOIN `categorygroup` g ON g.`id` = c.`groupID` WHERE c.`id` = ?',
+      [categoryId],
+    );
+    const groupType = isCategoryType(row?.type) ? row.type : 'ANY';
+    if (!categoryAllowed(required, groupType)) {
+      throw validationError(
+        `${field.label}: non adatta a ${ctx.meta.labelPlural.toLowerCase()} (appartiene a un gruppo di tipo «${CATEGORY_TYPE_LABELS[groupType]}»)`,
+        field.name,
+      );
     }
   }
 }

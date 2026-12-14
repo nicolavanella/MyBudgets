@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { categoryAllowed, CATEGORY_TYPE_LABELS, type CategoryType } from '../../shared/categoryTypes';
 import type { EntityMeta, FieldMeta } from '../../shared/entities';
 import type { Lookups, Row } from '../../shared/types';
 import { todayIso } from '../lib/format';
@@ -47,7 +48,12 @@ export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Pr
   for (const f of meta.fields) {
     if (f.type !== 'select' || !f.required) continue;
     if (f.lookup === 'account' && lookups.accounts.length === 0) missing.push('un conto');
-    if (f.lookup === 'category' && lookups.categories.length === 0) missing.push('una categoria');
+    if (f.lookup === 'category') {
+      const usable = lookups.categories.filter((c) => categoryAllowed(meta.categoryType, c.groupType));
+      if (usable.length === 0) {
+        missing.push(meta.categoryType ? `una categoria di tipo «${CATEGORY_TYPE_LABELS[meta.categoryType]}»` : 'una categoria');
+      }
+    }
     if (f.lookup === 'categorygroup' && lookups.categoryGroups.length === 0) missing.push('un gruppo di categorie');
   }
 
@@ -60,10 +66,18 @@ export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Pr
         )}
         <div className="form-grid">
           {meta.fields.map((f) => (
-            <label key={f.name} className={f.type === 'textarea' ? 'wide' : undefined}>
-              <span>{f.label}{f.required ? ' *' : ''}</span>
-              <FieldInput field={f} lookups={lookups} value={values[f.name]} onChange={(v) => set(f.name, v)} />
-            </label>
+            f.type === 'bool' ? (
+              // Casella di spunta: etichetta a destra, allineata a sinistra con gli altri campi e centrata sulla riga
+              <label key={f.name} className="check">
+                <FieldInput field={f} lookups={lookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => set(f.name, v)} />
+                <span>{f.label}</span>
+              </label>
+            ) : (
+              <label key={f.name} className={f.type === 'textarea' ? 'wide' : undefined}>
+                <span>{f.label}{f.required ? ' *' : ''}</span>
+                <FieldInput field={f} lookups={lookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => set(f.name, v)} />
+              </label>
+            )
           ))}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
@@ -76,8 +90,8 @@ export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Pr
   );
 }
 
-function FieldInput({ field, lookups, value, onChange }: {
-  field: FieldMeta; lookups: Lookups; value: unknown; onChange: (v: unknown) => void;
+function FieldInput({ field, lookups, categoryType, current, value, onChange }: {
+  field: FieldMeta; lookups: Lookups; categoryType?: CategoryType; current?: unknown; value: unknown; onChange: (v: unknown) => void;
 }) {
   const common = { name: field.name, 'aria-label': field.label };
   switch (field.type) {
@@ -96,7 +110,7 @@ function FieldInput({ field, lookups, value, onChange }: {
         <select {...common} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
           {!field.required && <option value="">—</option>}
           {field.required && (value === '' || value === null) && <option value="">Seleziona…</option>}
-          {options(field, lookups).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {options(field, lookups, categoryType, current).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       );
     default:
@@ -104,11 +118,24 @@ function FieldInput({ field, lookups, value, onChange }: {
   }
 }
 
-function options(field: FieldMeta, l: Lookups): { value: string | number; label: string }[] {
+/**
+ * Opzioni di un menu. Le categorie sono filtrate per tipo (nelle Spese solo
+ * quelle di gruppi «Spesa» o Generici, ecc.); la categoria già assegnata al
+ * record in modifica resta sempre disponibile, anche se di un altro tipo
+ * (dati storici), per non perderla salvando.
+ */
+function options(field: FieldMeta, l: Lookups, categoryType?: CategoryType, current?: unknown): { value: string | number; label: string }[] {
+  if (field.options) return field.options;
   switch (field.lookup) {
     case 'account': return l.accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` }));
-    case 'category': return l.categories.map((c) => ({ value: c.id, label: `${c.groupName} › ${c.name}` }));
-    case 'categorygroup': return l.categoryGroups.map((g) => ({ value: g.id, label: g.name }));
+    case 'category':
+      return l.categories
+        .filter((c) => categoryAllowed(categoryType, c.groupType) || String(c.id) === String(current ?? ''))
+        .map((c) => ({
+          value: c.id,
+          label: `${c.groupName} › ${c.name}${categoryAllowed(categoryType, c.groupType) ? '' : ' (altro tipo)'}`,
+        }));
+    case 'categorygroup': return l.categoryGroups.map((g) => ({ value: g.id, label: `${g.name} (${CATEGORY_TYPE_LABELS[g.type]})` }));
     case 'payer': return l.payers.map((p) => ({ value: p.id, label: p.name }));
     case 'currency': return l.currencies.map((c) => ({ value: c.code, label: `${c.code} – ${c.name}` }));
     default: return [];

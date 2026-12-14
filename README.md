@@ -18,7 +18,10 @@ oppure importa i dati esistenti da *Impostazioni → Importa da MySQL*.
 ## Funzioni principali
 Home, Entrate, Spese, Risparmi, Investimenti, Conti (con movimenti e trasferimenti), Recap, Patrimonio, Anagrafiche, Impostazioni.
 - Tema **Automatico / Chiaro / Scuro** dal selettore in alto a destra.
-- Pulsante **Esporta CSV** su Entrate, Risparmi, Investimenti, Conti e Trasferimenti (rispetta il periodo selezionato).
+- Pulsante **Esporta CSV** su Spese, Entrate, Risparmi, Investimenti, Conti e Trasferimenti (rispetta il periodo selezionato); **Importa CSV** nella pagina Spese.
+- **Ordinamento**: clic sul titolo di una colonna (crescente, decrescente, originale).
+- **Categorie per tipo**: i gruppi in *Anagrafiche* hanno un tipo (Entrata, Spesa, Risparmio, Investimento, Generico) e i form mostrano solo le categorie adatte.
+- **Impostazioni → Esporta/Importa database (CSV)**: un file CSV per tabella in una cartella, con scelta delle tabelle.
 - Le tabelle mostrano al massimo 10 righe, poi scorrono.
 
 ## Configurazione

@@ -20,4 +20,8 @@ contextBridge.exposeInMainWorld('mybudgets', {
   saveTextFile: (suggestedName: string, content: string): Promise<boolean> =>
     ipcRenderer.invoke('dialog:saveText', suggestedName, content),
   openTextFile: (): Promise<string | null> => ipcRenderer.invoke('dialog:openText'),
+  saveFiles: (files: { name: string; content: string }[]): Promise<{ dir: string; count: number } | null> =>
+    ipcRenderer.invoke('dialog:saveFiles', files),
+  openFolder: (): Promise<{ dir: string; files: { name: string; content: string }[] } | null> =>
+    ipcRenderer.invoke('dialog:openFolder'),
 });

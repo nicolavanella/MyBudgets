@@ -32,6 +32,7 @@ export function AccountsPage({ lookups, onLookupsChanged }: { lookups: Lookups; 
         extraColumns={[{
           key: 'currentAmount',
           label: 'Saldo attuale',
+          sortValue: (row) => Number(row.currentAmount),
           render: (row) => (
             <span className={Number(row.currentAmount) < 0 ? 'negative' : undefined} data-testid={`balance-${row.id}`}>
               {formatMoney(row.currentAmount, String(row.currency))}

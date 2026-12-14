@@ -1,30 +1,10 @@
-import type { CsvExportResult, CsvImportResult, Row } from '../../shared/types';
+import type { CsvImportResult, Row } from '../../shared/types';
 import type { Database } from '../db/database';
 import { DomainError } from '../errors';
 import { CrudRepository } from '../repositories/crudRepository';
-import { parseCsv, stringifyCsv } from './csv';
-
-/** Colonne esportate, identiche a quelle dell'app PHP. */
-export const EXPENSE_CSV_COLUMNS = [
-  'Id', 'userID', 'categoryID', 'accountID', 'name', 'description', 'date', 'amount', 'currency', 'tags',
-] as const;
+import { parseCsv } from './csv';
 
 const REQUIRED_COLUMNS = ['categoryID', 'accountID', 'name', 'date', 'amount', 'currency'];
-
-/** Esporta le spese dell'utente in CSV (il BOM per Excel lo aggiunge chi scrive il file). */
-export async function exportExpensesCsv(db: Database, userId: number, now: Date = new Date()): Promise<CsvExportResult> {
-  const rows = await db.query(
-    'SELECT `id`, `userID`, `categoryID`, `accountID`, `name`, `description`, `date`, `amount`, `currency`, `tags` FROM `expense` WHERE `userID` = ? ORDER BY `id`',
-    [userId],
-  );
-  const body = rows.map((r) => [r.id, r.userID, r.categoryID, r.accountID, r.name, r.description, r.date, r.amount, r.currency, r.tags]);
-  const stamp = now.toISOString().slice(0, 10);
-  return {
-    csv: stringifyCsv([[...EXPENSE_CSV_COLUMNS], ...body]),
-    count: rows.length,
-    suggestedName: `spese-${stamp}.csv`,
-  };
-}
 
 /** Sentinella per annullare la transazione quando ci sono righe non valide. */
 class RollbackSignal extends Error {}
@@ -33,7 +13,9 @@ class RollbackSignal extends Error {}
  * Importa spese da CSV.
  *
  * Differenze volute rispetto all'app PHP:
- *  - le colonne sono riconosciute per NOME (non per posizione);
+ *  - le colonne sono riconosciute per NOME (non per posizione): il file prodotto da
+ *    «Esporta CSV» nella pagina Spese si reimporta tale e quale (le colonne in più,
+ *    come id e i nomi di categoria/conto, vengono ignorate);
  *  - `Id` e `userID` del file vengono ignorati: le spese appartengono SEMPRE
  *    all'utente corrente (il PHP usava la prima colonna come userID);
  *  - ogni riga è validata come un inserimento manuale;
@@ -78,6 +60,7 @@ export async function importExpensesCsv(db: Database, userId: number, text: stri
           amount: cell(row, 'amount'),
           currency: cell(row, 'currency'),
           tags: cell(row, 'tags'),
+          isTaxDeductible: cell(row, 'isTaxDeductible'),
         };
         try {
           await crud.create('expense', userId, data);

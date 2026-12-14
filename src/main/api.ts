@@ -8,7 +8,8 @@ import { CrudRepository } from './repositories/crudRepository';
 import { LookupRepository } from './repositories/lookupRepository';
 import { ReportRepository } from './repositories/reportRepository';
 import { WealthRepository } from './repositories/wealthRepository';
-import { exportExpensesCsv, importExpensesCsv } from './services/csvService';
+import { importExpensesCsv } from './services/csvService';
+import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseTables } from './services/dbCsv';
 import { exportEntityCsv } from './services/entityCsvExport';
 import { importFromDatabase } from './services/mysqlImporter';
 import { ensureUserExists, type UserContext } from './userContext';
@@ -79,10 +80,19 @@ export function createApi(deps: ApiDependencies): ApiContract {
     updateWealth: (year, data) => wealth.update(uid(), Number(year), data),
     deleteWealth: (year) => wealth.delete(uid(), Number(year)),
 
-    exportExpensesCsv: () => exportExpensesCsv(db, uid(), now()),
     exportEntityCsv: async (key, period) =>
       exportEntityCsv(db, uid(), assertEntity(key), period ? assertPeriod(period) : undefined, now()),
     importExpensesCsv: (text) => importExpensesCsv(db, uid(), String(text)),
+
+    listDatabaseTables: () => listDatabaseTables(db),
+    exportDatabaseCsv: (tables) => exportDatabaseCsv(db, tables),
+    inspectDatabaseCsv: async (files) => inspectDatabaseCsv(files),
+    async importDatabaseCsv(files, tables) {
+      const result = await importDatabaseCsv(db, files, tables);
+      // Se la sostituzione di `user` ha tolto l'utente corrente lo ricreiamo (le chiavi esterne lo richiedono).
+      await ensureUserExists(db, uid());
+      return result;
+    },
 
     async importFromMysql(config) {
       const connect = deps.connectSource ?? ((c) => MysqlDatabase.connect(c));

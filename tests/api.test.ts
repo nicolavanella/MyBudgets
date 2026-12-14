@@ -51,6 +51,9 @@ describe('flusso completo via API (F1-F10)', () => {
     expect(l.accounts.map((a) => a.name)).toEqual(['Conto A', 'Conto B']);
     expect(l.categories.find((c) => c.name === 'Affitto')).toMatchObject({ groupName: 'Casa', priority: 0 });
     expect(l.currencies.map((c) => c.code)).toContain('EUR');
+    // il tipo dei gruppi arriva ai form, che lo usano per filtrare le categorie
+    expect(l.categories.every((c) => typeof c.groupType === 'string')).toBe(true);
+    expect(l.categoryGroups.find((g) => g.name === 'Casa')).toMatchObject({ type: 'ANY' });
   });
 
   it('patrimonio, recap e riepilogo raggiungibili dall\'API', async () => {
@@ -73,7 +76,7 @@ describe('flusso completo via API (F1-F10)', () => {
 
   it('export e import CSV', async () => {
     await api.createEntity('expense', { date: '2026-10-05', name: 'A', categoryID: f.catExtra, accountID: f.accountA, amount: 1, currency: 'EUR' });
-    const { csv, count } = await api.exportExpensesCsv();
+    const { csv, count } = await api.exportEntityCsv('expense');
     expect(count).toBe(1);
     expect((await api.importExpensesCsv(csv)).imported).toBe(1);
     expect(await api.listEntities('expense')).toHaveLength(2);

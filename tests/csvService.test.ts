@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CrudRepository } from '../src/main/repositories/crudRepository';
-import { exportExpensesCsv, importExpensesCsv } from '../src/main/services/csvService';
-import { parseCsv } from '../src/main/services/csv';
+import { importExpensesCsv } from '../src/main/services/csvService';
+import { exportEntityCsv } from '../src/main/services/entityCsvExport';
 import { createFixture, insertExpense, type Fixture } from './helpers';
 
 let f: Fixture;
@@ -9,21 +9,15 @@ beforeEach(async () => {
   f = await createFixture();
 });
 
-describe('export CSV (F9)', () => {
-  it('esporta solo le spese dell\'utente con le colonne dell\'app PHP', async () => {
-    await insertExpense(f.db, f, { date: '2026-10-01', amount: 12.5, categoryID: f.catExtra, name: 'Caffè, "bar"' });
-    await insertExpense(f.db, f, { date: '2026-10-02', amount: 1, categoryID: f.catExtra, userID: 4, accountID: f.otherAccount });
-    const res = await exportExpensesCsv(f.db, f.userId, new Date('2026-11-07T10:00:00Z'));
-    const rows = parseCsv(res.csv);
-    expect(res.count).toBe(1);
-    expect(res.suggestedName).toBe('spese-2026-11-07.csv');
-    expect(rows[0]).toEqual(['Id', 'userID', 'categoryID', 'accountID', 'name', 'description', 'date', 'amount', 'currency', 'tags']);
-    expect(rows[1][4]).toBe('Caffè, "bar"');
-    expect(rows[1][7]).toBe('12.5');
-  });
-});
-
 describe('import CSV (F9)', () => {
+  it('rispetta la colonna isTaxDeductible quando presente', async () => {
+    const csv = `name,amount,date,currency,categoryID,accountID,isTaxDeductible\nMedico,50,2026-10-09,EUR,${f.catExtra},${f.accountA},1\nPane,2,2026-10-09,EUR,${f.catExtra},${f.accountA},0`;
+    expect((await importExpensesCsv(f.db, f.userId, csv)).imported).toBe(2);
+    const rows = await new CrudRepository(f.db).list('expense', f.userId);
+    expect(rows.find((r) => r.name === 'Medico')!.isTaxDeductible).toBe(1);
+    expect(rows.find((r) => r.name === 'Pane')!.isTaxDeductible).toBe(0);
+  });
+
   const header = 'Id,userID,categoryID,accountID,name,description,date,amount,currency,tags';
 
   it('importa le righe valide per l\'utente corrente, ignorando Id e userID del file', async () => {
@@ -69,9 +63,9 @@ describe('import CSV (F9)', () => {
 
   it('round-trip export -> import su un altro utente', async () => {
     await insertExpense(f.db, f, { date: '2026-10-01', amount: 12.5, categoryID: f.catExtra, name: 'Uno' });
-    const { csv } = await exportExpensesCsv(f.db, f.userId);
-    // si importa come utente 4: il conto deve essere suo, quindi lo riscriviamo
-    const adapted = csv.replace(new RegExp(`,${f.accountA},`), `,${f.otherAccount},`);
+    // Il file di «Esporta CSV» (con id e nomi) si reimporta tale e quale: le colonne extra vengono ignorate.
+    const { csv } = await exportEntityCsv(f.db, f.userId, 'expense');
+    const adapted = csv.replace(new RegExp(`,${f.accountA},`), `,${f.otherAccount},`).replace(/Conto A/, 'Conto Luigi');
     const res = await importExpensesCsv(f.db, 4, adapted);
     expect(res.imported).toBe(1);
     expect((await new CrudRepository(f.db).list('expense', 4))[0]).toMatchObject({ name: 'Uno', amount: 12.5 });

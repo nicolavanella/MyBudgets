@@ -254,29 +254,90 @@ export const SQLITE_MIGRATIONS: Migration[] = [
       "INSERT OR IGNORE INTO `currency` (`code`,`name`,`symbol`) VALUES ('CHF','Franco svizzero','CHF')",
     ],
   },
+  {
+    version: 3,
+    name: 'tipo dei gruppi di categorie',
+    statements: [
+      // Ogni gruppo ha un tipo che decide in quali form compaiono le sue categorie.
+      // Gli esistenti restano «ANY» (Generico) e poi vengono classificati qui sotto.
+      "ALTER TABLE `categorygroup` ADD COLUMN `type` TEXT NOT NULL DEFAULT 'ANY' CHECK (`type` IN ('INCOME','EXPENSE','SAVING','INVESTMENT','ANY'))",
+      // Stessa regola di inferGroupType() in shared/categoryTypes.ts: prima il nome, poi gli id 1-4 dell'app PHP.
+      `UPDATE \`categorygroup\` SET \`type\` = CASE
+         WHEN lower(trim(\`name\`)) IN ('income','entrate') THEN 'INCOME'
+         WHEN lower(trim(\`name\`)) IN ('expense','spese') THEN 'EXPENSE'
+         WHEN lower(trim(\`name\`)) IN ('saving','savings','risparmi') THEN 'SAVING'
+         WHEN lower(trim(\`name\`)) IN ('investment','investments','investimenti') THEN 'INVESTMENT'
+         WHEN \`id\` = 1 THEN 'INCOME'
+         WHEN \`id\` = 2 THEN 'EXPENSE'
+         WHEN \`id\` = 3 THEN 'SAVING'
+         WHEN \`id\` = 4 THEN 'INVESTMENT'
+         ELSE 'ANY' END`,
+    ],
+  },
 ];
 
+export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';
+
+export interface ImportColumn {
+  name: string;
+  kind: ColumnKind;
+  /** Colonna che può mancare nel file/nella sorgente (aggiunta dopo; viene dedotta o ha un default). */
+  optional?: boolean;
+}
+
+export interface ImportTable {
+  table: string;
+  columns: ImportColumn[];
+}
+
+const KINDS: Record<string, ColumnKind> = { i: 'int', r: 'real', d: 'date', t: 'datetime' };
+
 /**
- * Tabelle copiate dall'importazione MySQL, in ordine di dipendenza
- * (le tabelle "padre" prima delle "figlie"), con l'elenco esplicito
- * delle colonne.
+ * Notazione compatta delle colonne: "nome" = testo, "nome:i" intero, ":r" decimale,
+ * ":d" data, ":t" data e ora; un "?" finale rende la colonna facoltativa.
  */
-export const IMPORT_TABLES: { table: string; columns: string[] }[] = [
-  { table: 'user', columns: ['id', 'username', 'fullname', 'email', 'password', 'role', 'avatar', 'createdAt', 'modifiedAt'] },
-  { table: 'currency', columns: ['code', 'name', 'symbol', 'exchangeRateToBase', 'exchangeRateDate', 'createdAt', 'modifiedAt'] },
-  { table: 'categorygroup', columns: ['id', 'name', 'description', 'icon', 'color', 'createdAt', 'modifiedAt'] },
-  { table: 'category', columns: ['id', 'groupID', 'name', 'description', 'icon', 'priority', 'keywords', 'createdAt', 'modifiedAt'] },
-  { table: 'account', columns: ['id', 'userID', 'name', 'description', 'currency', 'start_amount', 'date', 'bank', 'iban', 'BIC_SWIFT', 'createdAt', 'modifiedAt'] },
-  { table: 'payers', columns: ['id', 'userID', 'name', 'type', 'email', 'phone', 'vatNumber', 'address', 'createdAt', 'modifiedAt'] },
-  { table: 'accounttransfer', columns: ['id', 'userID', 'fromAccountID', 'toAccountID', 'amount', 'currency', 'date', 'description', 'createdAt', 'modifiedAt'] },
-  { table: 'expense', columns: ['id', 'userID', 'categoryID', 'accountID', 'name', 'description', 'date', 'amount', 'currency', 'createdAt', 'modifiedAt', 'tags', 'isTaxDeductible'] },
-  { table: 'income', columns: ['id', 'userID', 'accountID', 'payerID', 'categoryID', 'name', 'description', 'notes', 'tags', 'date', 'amount', 'grossAmount', 'withholdings', 'currency', 'source', 'createdAt', 'modifiedAt', 'isTaxDeductible'] },
-  { table: 'saving', columns: ['id', 'userID', 'accountID', 'categoryID', 'name', 'description', 'date', 'targetAmount', 'currentAmount', 'currency', 'targetDate', 'createdAt', 'modifiedAt'] },
-  { table: 'investment', columns: ['id', 'userID', 'accountID', 'categoryID', 'name', 'description', 'type', 'investedAmount', 'currentFee', 'currentValue', 'currency', 'startDate', 'createdAt', 'modifiedAt'] },
-  { table: 'wealth', columns: ['userID', 'year', 'amount', 'min_amount', 'max_amount', 'moved_money', 'created_at', 'updated_at'] },
-  { table: 'transaction', columns: ['id', 'userID', 'type', 'categoryID', 'name', 'description', 'transactionDate', 'currency', 'referenceID', 'createdAt', 'modifiedAt'] },
-  { table: 'transactionentry', columns: ['id', 'transactionID', 'accountID', 'amount', 'entryType', 'createdAt'] },
-  { table: 'etf', columns: ['id', 'data_operazione', 'operazione', 'broker', 'titolo', 'isin', 'prezzo', 'quantita', 'sub_totale', 'cambio', 'commissione', 'totale', 'tags'] },
-  { table: 'etf_price', columns: ['isin', 'price', 'price_date', 'currency', 'symbol', 'exchange', 'updated_at'] },
-  { table: 'etf_prices', columns: ['isin', 'last_price', 'last_price_date'] },
+function cols(spec: string): ImportColumn[] {
+  return spec.trim().split(/\s+/).map((token) => {
+    const optional = token.endsWith('?');
+    const [name, kind] = token.replace(/\?$/, '').split(':');
+    return { name, kind: KINDS[kind] ?? 'text', ...(optional ? { optional } : {}) };
+  });
+}
+
+/**
+ * Tabelle importabili/esportabili come CSV e copiate dall'importazione MySQL,
+ * in ordine di dipendenza (le tabelle "padre" prima delle "figlie"), con
+ * l'elenco esplicito delle colonne e il loro tipo (usato per validare i CSV).
+ */
+export const IMPORT_TABLES: ImportTable[] = [
+  { table: 'user', columns: cols('id:i username fullname email password role avatar createdAt:t modifiedAt:t') },
+  { table: 'currency', columns: cols('code name symbol exchangeRateToBase:r exchangeRateDate:t createdAt:t modifiedAt:t') },
+  { table: 'categorygroup', columns: cols('id:i name description icon color type? createdAt:t modifiedAt:t') },
+  { table: 'category', columns: cols('id:i groupID:i name description icon priority:i keywords createdAt:t modifiedAt:t') },
+  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t') },
+  { table: 'payers', columns: cols('id:i userID:i name type email phone vatNumber address createdAt:t modifiedAt:t') },
+  { table: 'accounttransfer', columns: cols('id:i userID:i fromAccountID:i toAccountID:i amount:r currency date:d description createdAt:t modifiedAt:t') },
+  { table: 'expense', columns: cols('id:i userID:i categoryID:i accountID:i name description date:d amount:r currency createdAt:t modifiedAt:t tags isTaxDeductible:i') },
+  { table: 'income', columns: cols('id:i userID:i accountID:i payerID:i categoryID:i name description notes tags date:d amount:r grossAmount:r withholdings:r currency source createdAt:t modifiedAt:t isTaxDeductible:i') },
+  { table: 'saving', columns: cols('id:i userID:i accountID:i categoryID:i name description date:d targetAmount:r currentAmount:r currency targetDate:d createdAt:t modifiedAt:t') },
+  { table: 'investment', columns: cols('id:i userID:i accountID:i categoryID:i name description type investedAmount:r currentFee:r currentValue:r currency startDate:d createdAt:t modifiedAt:t') },
+  { table: 'wealth', columns: cols('userID:i year:i amount:r min_amount:r max_amount:r moved_money:r created_at:t updated_at:t') },
+  { table: 'transaction', columns: cols('id:i userID:i type categoryID:i name description transactionDate:d currency referenceID:i createdAt:t modifiedAt:t') },
+  { table: 'transactionentry', columns: cols('id:i transactionID:i accountID:i amount:r entryType createdAt:t') },
+  { table: 'etf', columns: cols('id:i data_operazione:d operazione broker titolo isin prezzo:r quantita:r sub_totale:r cambio:r commissione:r totale:r tags') },
+  { table: 'etf_price', columns: cols('isin price:r price_date:d currency symbol exchange updated_at:t') },
+  { table: 'etf_prices', columns: cols('isin last_price:r last_price_date:d') },
 ];
+
+export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
+
+/**
+ * Tabelle i cui dati vengono ELIMINATI A CASCATA (ON DELETE CASCADE) quando si
+ * eliminano le righe della tabella indicata. Sostituire una tabella senza
+ * sostituire anche queste farebbe perdere dati non richiesti: l'importazione lo impedisce.
+ */
+export const CASCADE_DEPENDENTS: Record<string, string[]> = {
+  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry'],
+  categorygroup: ['category'],
+  transaction: ['transactionentry'],
+};

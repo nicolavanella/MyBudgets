@@ -1,15 +1,21 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { CATEGORY_TYPE_LABELS, type CategoryType } from '../../shared/categoryTypes';
 import { ENTITIES, type EntityKey, type FieldMeta } from '../../shared/entities';
 import type { Lookups, Period, Row } from '../../shared/types';
 import { api, errorMessage, files } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, lookupLabel } from '../lib/format';
+import { sortRows, type SortValue } from '../lib/sort';
 import { useAsync } from '../lib/useAsync';
+import { useSort } from '../lib/useSort';
 import { EntityFormModal } from './EntityFormModal';
+import { SortableTh } from './SortableTh';
 
 export interface ExtraColumn {
   key: string;
   label: string;
   render: (row: Row) => ReactNode;
+  /** Valore usato per ordinare la colonna cliccando sul titolo. */
+  sortValue?: (row: Row) => SortValue;
 }
 
 interface Props {
@@ -28,14 +34,17 @@ interface Props {
   title?: string;
   /** Mostra il pulsante «Esporta CSV» (esporta il periodo corrente, se presente). */
   exportable?: boolean;
+  /** Mostra il pulsante «Importa CSV» (solo per le spese). */
+  importable?: boolean;
 }
 
 /**
  * Elenco + creazione/modifica/eliminazione di una qualsiasi entità.
  * Tabella e form sono generati dai metadati condivisi in `ENTITIES`.
+ * Cliccando sul titolo di una colonna le righe si ordinano (vedi `lib/sort`).
  */
 export function EntityManager({
-  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable,
+  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable, importable,
 }: Props) {
   const meta = ENTITIES[entityKey];
   const periodKey = period ? `${period.filter}-${period.month}-${period.year}` : '';
@@ -46,6 +55,8 @@ export function EntityManager({
   const [editing, setEditing] = useState<{ row?: Row } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const { sort, toggle } = useSort();
 
   const columns = useMemo(
     () => meta.listColumns.map((name) => meta.fields.find((f) => f.name === name) as FieldMeta),
@@ -78,6 +89,7 @@ export function EntityManager({
       const res = await api.exportEntityCsv(entityKey, period);
       const saved = await files.save(res.suggestedName, res.csv);
       setMessage(null);
+      setImportErrors([]);
       setInfo(saved ? `CSV salvato: ${res.count} ${res.count === 1 ? 'riga' : 'righe'}.` : null);
     } catch (err) {
       setInfo(null);
@@ -85,17 +97,63 @@ export function EntityManager({
     }
   }
 
+  async function importCsv() {
+    try {
+      const text = await files.open();
+      if (text === null) return;
+      const res = await api.importExpensesCsv(text);
+      setMessage(null);
+      setImportErrors(res.errors.map((e) => `Riga ${e.line}: ${e.message}`));
+      setInfo(
+        res.errors.length === 0
+          ? `Importate ${res.imported} ${res.imported === 1 ? 'spesa' : 'spese'}.`
+          : 'Nessuna spesa importata: correggi gli errori e riprova.',
+      );
+      if (res.imported > 0) changed();
+    } catch (err) {
+      setImportErrors([]);
+      setInfo(null);
+      setMessage(errorMessage(err));
+    }
+  }
+
   const isNumeric = (f: FieldMeta) => f.type === 'number' || f.type === 'int';
 
-  const cell = (f: FieldMeta, row: Row): ReactNode => {
+  /** Testo mostrato in cella (e usato per ordinare i campi con nome/etichetta). */
+  const display = (f: FieldMeta, row: Row): string => {
     const v = row[f.name];
-    if (f.type === 'select') return lookupLabel(lookups, f.lookup, v);
+    if (v === null || v === undefined) return '';
+    if (f.type === 'select') {
+      if (f.options) {
+        const text = f.options.find((o) => o.value === String(v))?.label;
+        return text ?? CATEGORY_TYPE_LABELS[v as CategoryType] ?? String(v);
+      }
+      return lookupLabel(lookups, f.lookup, v);
+    }
     if (f.type === 'date') return formatDate(v);
     if (f.type === 'bool') return Number(v) ? '✓' : '';
     if (f.type === 'number') return formatMoney(v, String(row.currency ?? 'EUR'));
-    if (f.type === 'int') return v === null || v === undefined ? '' : String(v);
-    return v === null || v === undefined ? '' : String(v);
+    return String(v);
   };
+
+  /** Valore con cui ordinare: etichetta per i riferimenti, numero per gli importi, ISO per le date. */
+  const sortValue = (row: Row, key: string): SortValue => {
+    const extra = extraColumns.find((c) => c.key === key);
+    if (extra) return extra.sortValue?.(row);
+    const f = columns.find((c) => c.name === key);
+    if (!f) return undefined;
+    const v = row[f.name];
+    if (v === null || v === undefined) return undefined;
+    if (f.type === 'number' || f.type === 'int' || f.type === 'bool') return Number(v);
+    if (f.type === 'select') return display(f, row);
+    return String(v);
+  };
+
+  const sorted = useMemo(
+    () => sortRows(rows ?? [], sort, sortValue),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, sort, lookups],
+  );
 
   const total = sumField && rows ? rows.reduce((acc, r) => acc + Number(r[sumField] ?? 0), 0) : null;
 
@@ -104,6 +162,9 @@ export function EntityManager({
       <div className="card-head">
         <h3>{title ?? meta.labelPlural}</h3>
         <div className="buttons">
+          {importable && (
+            <button onClick={importCsv} data-testid={`import-${entityKey}`}>⭱ Importa CSV</button>
+          )}
           {exportable && (
             <button onClick={exportCsv} data-testid={`export-${entityKey}`}>⭳ Esporta CSV</button>
           )}
@@ -112,28 +173,37 @@ export function EntityManager({
       </div>
       {error && <p className="error">{error}</p>}
       {message && <p className="error" role="alert">{message}</p>}
-      {info && <p className="info" data-testid={`export-info-${entityKey}`}>{info}</p>}
+      {info && <p className={importErrors.length > 0 ? 'error' : 'info'} data-testid={`csv-info-${entityKey}`}>{info}</p>}
+      {importErrors.length > 0 && (
+        <ul className="error" data-testid={`import-errors-${entityKey}`}>
+          {importErrors.map((e) => <li key={e}>{e}</li>)}
+        </ul>
+      )}
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              {columns.map((f) => <th key={f.name} className={isNumeric(f) ? 'num' : undefined}>{f.label}</th>)}
-              {extraColumns.map((c) => <th key={c.key} className="num">{c.label}</th>)}
+              {columns.map((f) => (
+                <SortableTh key={f.name} label={f.label} sortKey={f.name} sort={sort} onSort={toggle} numeric={isNumeric(f)} />
+              ))}
+              {extraColumns.map((c) => (
+                <SortableTh key={c.key} label={c.label} sortKey={c.key} sort={sort} onSort={toggle} numeric />
+              ))}
               <th className="actions" />
             </tr>
           </thead>
           <tbody>
-            {(rows ?? []).map((row) => (
+            {sorted.map((row) => (
               <tr
                 key={String(row.id)}
                 className={[onRowClick ? 'clickable' : '', selectedId === row.id ? 'selected' : ''].join(' ')}
                 onClick={() => onRowClick?.(row)}
               >
                 {columns.map((f) => {
-                  const content = cell(f, row);
+                  const content = display(f, row);
                   return isNumeric(f)
-                    ? <td key={f.name} className="num">{content}</td>
-                    : <td key={f.name} className="text" title={typeof content === 'string' ? content : undefined}>{content}</td>;
+                    ? <td key={f.name} className="num">{f.type === 'int' ? String(row[f.name] ?? '') : content}</td>
+                    : <td key={f.name} className="text" title={content}>{content}</td>;
                 })}
                 {extraColumns.map((c) => <td key={c.key} className="num">{c.render(row)}</td>)}
                 <td className="actions" onClick={(e) => e.stopPropagation()}>

@@ -97,4 +97,29 @@ describe('importazione da database sorgente (F12)', () => {
     expect(u!.createdAt).toBe('2026-10-01 09:00:00');
     expect(Number(u!.modifiedAt)).toBe(10); // bigint convertito in numero
   });
+
+  it('classifica i gruppi di categorie quando la sorgente (MySQL) non ha la colonna type', async () => {
+    const target = await emptyTarget();
+    const mysqlLike = {
+      dialect: target.dialect,
+      query: async (sql: string) => {
+        if (sql.includes('`categorygroup`')) {
+          // come il vecchio DB: nessuna colonna `type`
+          return [
+            { id: 1, name: 'Income', description: null, icon: null, color: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' },
+            { id: 2, name: 'Expense', description: null, icon: null, color: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' },
+            { id: 3, name: 'Saving', description: null, icon: null, color: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' },
+            { id: 4, name: 'Investment', description: null, icon: null, color: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' },
+            { id: 7, name: 'Altro gruppo', description: null, icon: null, color: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' },
+          ];
+        }
+        return [];
+      },
+    } as never;
+    await importFromDatabase(mysqlLike, target);
+    const rows = await target.query<{ id: number; type: string }>('SELECT id, type FROM categorygroup ORDER BY id');
+    expect(rows).toEqual([
+      { id: 1, type: 'INCOME' }, { id: 2, type: 'EXPENSE' }, { id: 3, type: 'SAVING' }, { id: 4, type: 'INVESTMENT' }, { id: 7, type: 'ANY' },
+    ]);
+  });
 });

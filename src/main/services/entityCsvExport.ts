@@ -9,6 +9,7 @@ import { stringifyCsv } from './csv';
 
 /** Entità esportabili e prefisso del nome file. */
 const EXPORTABLE: Partial<Record<EntityKey, string>> = {
+  expense: 'spese',
   income: 'entrate',
   saving: 'risparmi',
   investment: 'investimenti',

@@ -11,10 +11,12 @@ export interface Period {
   year: number;
 }
 
+import type { CategoryType } from './categoryTypes';
+
 export interface Lookups {
   accounts: { id: number; name: string; currency: string }[];
-  categories: { id: number; name: string; groupID: number; groupName: string; priority: number }[];
-  categoryGroups: { id: number; name: string }[];
+  categories: { id: number; name: string; groupID: number; groupName: string; groupType: CategoryType; priority: number }[];
+  categoryGroups: { id: number; name: string; type: CategoryType }[];
   payers: { id: number; name: string }[];
   currencies: { code: string; name: string; symbol: string | null }[];
 }
@@ -124,3 +126,27 @@ export interface MysqlImportResult {
   tables: Record<string, number>;
   total: number;
 }
+
+/** Una tabella del database con il numero di righe. */
+export interface DatabaseTableInfo {
+  table: string;
+  rows: number;
+}
+
+export interface CsvFile {
+  name: string;
+  content: string;
+}
+
+export interface DatabaseCsvExport {
+  files: (CsvFile & { rows: number })[];
+}
+
+/** Esito dell'ispezione di una cartella di CSV prima dell'importazione. */
+export interface DatabaseCsvInspection {
+  tables: { table: string; file: string; rows: number; errors: string[] }[];
+  /** File della cartella che non corrispondono a nessuna tabella. */
+  ignored: string[];
+}
+
+export type DatabaseImportResult = MysqlImportResult;

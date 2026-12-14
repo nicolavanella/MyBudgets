@@ -1,0 +1,106 @@
+import { inferGroupType } from '../../shared/categoryTypes';
+import { CASCADE_DEPENDENTS, IMPORT_TABLES } from '../db/schema';
+import { isForeignKeyError, type Database, type SqlValue } from '../db/database';
+import { DomainError } from '../errors';
+
+export type RowData = Record<string, unknown>;
+
+/** Converte i valori letti da una sorgente in qualcosa di inseribile in SQLite. */
+export function toSqlValue(value: unknown): SqlValue {
+  if (value === undefined || value === null) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 19).replace('T', ' ');
+  if (typeof value === 'bigint') return Number(value);
+  if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') return value;
+  return String(value);
+}
+
+/**
+ * Completa una riga prima dell'inserimento: i gruppi di categorie provenienti
+ * da sorgenti senza il campo `type` (MySQL, vecchi CSV) vengono classificati
+ * per nome/id.
+ */
+export function prepareRow(table: string, row: RowData): RowData {
+  if (table === 'categorygroup' && (row.type === undefined || row.type === null || row.type === '')) {
+    return { ...row, type: inferGroupType(Number(row.id), String(row.name ?? '')) };
+  }
+  return row;
+}
+
+/** Messaggio comprensibile per un errore di inserimento SQLite. */
+export function describeSqlError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/foreign key/i.test(msg)) return 'riferimento a un dato inesistente (chiave esterna)';
+  const notNull = /NOT NULL constraint failed: (\S+)/i.exec(msg);
+  if (notNull) return `campo obbligatorio vuoto (${notNull[1]})`;
+  if (/UNIQUE constraint failed/i.test(msg)) return `valore duplicato (${msg.replace(/^.*failed:\s*/i, '')})`;
+  if (/CHECK constraint failed/i.test(msg)) return 'valore non ammesso per la colonna';
+  return msg;
+}
+
+/** Tabelle (anche indirette) che verrebbero svuotate a cascata eliminando `table`. */
+function cascadeClosure(table: string, seen = new Set<string>()): Set<string> {
+  for (const child of CASCADE_DEPENDENTS[table] ?? []) {
+    if (!seen.has(child)) {
+      seen.add(child);
+      cascadeClosure(child, seen);
+    }
+  }
+  return seen;
+}
+
+/** Impedisce di sostituire una tabella lasciando fuori quelle che verrebbero cancellate a cascata. */
+export function assertCascadeSafe(tables: string[]): void {
+  const selected = new Set(tables);
+  for (const table of tables) {
+    const missing = [...cascadeClosure(table)].filter((t) => !selected.has(t));
+    if (missing.length > 0) {
+      throw new DomainError(
+        'IMPORT',
+        `Sostituire «${table}» eliminerebbe anche i dati di: ${missing.join(', ')}. Seleziona anche queste tabelle (o importa tutto).`,
+      );
+    }
+  }
+}
+
+/**
+ * Sostituisce il contenuto delle tabelle in `plan` (nome tabella -> righe).
+ * Va chiamata DENTRO una transazione: se solleva un errore la transazione
+ * viene annullata e il database resta com'era.
+ * Cancella in ordine inverso di dipendenza e inserisce in ordine di dipendenza,
+ * così le chiavi esterne restano valide. Gli id delle righe sono conservati.
+ */
+export async function replaceTables(tx: Database, plan: Map<string, RowData[]>): Promise<Record<string, number>> {
+  const selected = IMPORT_TABLES.filter((t) => plan.has(t.table));
+  assertCascadeSafe(selected.map((t) => t.table));
+
+  for (const { table } of [...selected].reverse()) {
+    try {
+      await tx.execute(`DELETE FROM \`${table}\``);
+    } catch (err) {
+      if (isForeignKeyError(err)) {
+        throw new DomainError(
+          'IMPORT',
+          `Impossibile sostituire «${table}»: contiene dati usati da altre tabelle non incluse. Includi anche le tabelle che la usano.`,
+        );
+      }
+      throw err;
+    }
+  }
+
+  const counts: Record<string, number> = {};
+  for (const { table, columns } of selected) {
+    const names = columns.map((c) => c.name);
+    const sql = `INSERT INTO \`${table}\` (${names.map((c) => `\`${c}\``).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`;
+    const rows = plan.get(table) ?? [];
+    for (const [i, source] of rows.entries()) {
+      const row = prepareRow(table, source);
+      try {
+        await tx.execute(sql, names.map((c) => toSqlValue(row[c])));
+      } catch (err) {
+        throw new DomainError('IMPORT', `Tabella «${table}», record ${i + 1}: ${describeSqlError(err)}`);
+      }
+    }
+    counts[table] = rows.length;
+  }
+  return counts;
+}

@@ -1,0 +1,5 @@
+id,name,description,icon,color,createdAt,modifiedAt
+3,Saving,Risparmi,saving,#0dcaf0,2026-02-14 18:18:28,2026-04-01 17:24:27
+1,Income,Entrate,income,#198754,2026-02-14 18:18:28,2026-04-01 17:24:27
+2,Expense,Spese,expense,#dc3545,2026-02-14 18:18:28,2026-04-01 17:24:27
+4,Investment,Investimenti,investment,#ffc107,2026-02-14 18:18:28,2026-04-01 17:24:27

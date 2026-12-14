@@ -2,6 +2,38 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.3.0] — 2026-11-09
+
+Categorie per tipo, ordinamento, CSV nella pagina Spese e database in CSV.
+
+### Aggiunto
+- **Tipo dei gruppi di categorie** (F17): Entrata, Spesa, Risparmio, Investimento, Generico. I form mostrano solo le categorie adatte (le Generiche sempre); il server rifiuta quelle di tipo sbagliato in inserimento e al cambio di categoria. Migrazione n. 3 dello schema: i gruppi esistenti vengono classificati dal nome o dagli id 1–4 (1 Income, 2 Expense, 3 Saving, 4 Investment).
+- **Ordinamento per colonna** (F16) cliccando sul titolo (crescente → decrescente → ordine originale) su tutte le tabelle principali, Recap e Patrimonio compresi.
+- **Esporta/Importa database in CSV** (F18) in Impostazioni: scelta delle tabelle (tutte di default), una cartella con un CSV per tabella; l'importazione controlla prima i file, sostituisce le tabelle scelte in blocco unico e protegge dalle cancellazioni a cascata e dalle tabelle in uso.
+- «Esporta CSV» sulle **Spese** (periodo selezionato, nomi leggibili) e colonna `isTaxDeductible` riconosciuta anche in importazione.
+- 40 nuovi test unitari/integrazione e 12 nuovi scenari end-to-end (tra cui l'importazione dei CSV reali di gruppi e categorie).
+
+### Modificato
+- **Importa/Esporta spese in CSV** spostati da Impostazioni alla pagina **Spese** (F9). Il formato esportato è quello unico delle altre tabelle, non più quello dell'app PHP.
+- Campo **Detraibile** allineato a sinistra con gli altri campi, etichetta a destra (F19).
+- Dopo un'importazione (anche da MySQL) l'esito resta visibile: prima la pagina si ricaricava e il messaggio spariva subito.
+- L'importazione da MySQL ora deduce il tipo dei gruppi di categorie (il vecchio database non lo ha).
+
+### Rimosso
+- Sezione «Spese in CSV» di Impostazioni (sostituita dai pulsanti nella pagina Spese) e il vecchio formato di esportazione delle spese.
+
+### Motivazioni
+- Il PHP distingueva le categorie solo con id scritti nel codice (gruppo 2 spese, gruppo 1 entrate): il tipo sul gruppo lo rende esplicito e modificabile.
+- Il CSV per tabella è leggibile in Excel, permette backup e ripristino anche parziali e non richiede librerie aggiuntive.
+- Controlli «tutto o niente» e protezioni sulle cascate: un file sbagliato non deve poter danneggiare i dati.
+
+### Impatto
+- **Migrazione automatica** del database esistente al primo avvio (aggiunta della colonna `type` ai gruppi): i gruppi di nome Income/Expense/Saving/Investment, o con id 1–4, vengono classificati; gli altri restano Generici e compaiono in tutti i form finché non li classifichi in Anagrafiche.
+- I record esistenti con una categoria di tipo diverso restano validi e modificabili; il controllo scatta solo scegliendo una nuova categoria.
+- Chi aveva script/abitudini sull'export spese nel formato PHP (colonne `Id,userID,…`) dovrà adattarsi al nuovo formato; l'importazione accetta ancora entrambi.
+- L'esportazione di `user` contiene password cifrate: custodire i file.
+- Non incluso: prova su server MySQL reale e su Windows (vedi SPEC §7); esportazione/importazione in un unico file ZIP.
+
 ## [0.2.0] — 2026-11-08
 
 Leggibilità, tema e nuove esportazioni.

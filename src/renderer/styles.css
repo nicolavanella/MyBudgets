@@ -64,6 +64,12 @@ tr.row-income td { background: var(--row-income); } tr.row-expense td { backgrou
 tr.row-saving td { background: var(--row-saving); } tr.row-investment td { background: var(--row-investment); }
 tfoot td { background: var(--th-bg); font-weight: 600; }
 
+/* Titoli ordinabili: clic per ordinare, ▲/▼ sulla colonna attiva. */
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { background: var(--row-hover); }
+th.sortable:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.sort-ind { display: inline-block; width: 1.2em; text-align: center; font-size: 10px; color: var(--primary); }
+
 /* Area scorrevole: intestazione + 10 righe, poi barra di scorrimento. */
 .table-scroll { overflow: auto; max-height: calc(var(--row-h) * 11 + 2px); border: 1px solid var(--border); border-radius: 6px; }
 .table-scroll thead th { position: sticky; top: 0; z-index: 1; }
@@ -80,6 +86,12 @@ ul.plain { list-style: none; padding: 0; margin: 0; } ul.error { padding-left: 1
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
 .form-grid label { display: flex; flex-direction: column; gap: 3px; } .form-grid label.wide { grid-column: 1 / -1; }
 .form-grid label span { font-size: 12px; color: var(--muted); }
+/* Casella di spunta (es. Detraibile): sulla stessa riga dei campi vicini, allineata a sinistra con il testo a destra. */
+.form-grid label.check, label.check { flex-direction: row; align-items: center; gap: 8px; align-self: end; min-height: 34px; cursor: pointer; }
+label.check input[type='checkbox'] { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; }
+label.check span, .form-grid label.check span { font-size: 14px; color: var(--text); }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; margin: 8px 0; }
+.import-message { white-space: pre-wrap; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .wealth-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .wealth-form label { display: flex; flex-direction: column; gap: 3px; width: 150px; }

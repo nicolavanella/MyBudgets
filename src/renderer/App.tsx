@@ -19,7 +19,9 @@ type PageId = (typeof PAGES)[number][0];
 
 export function App() {
   const [page, setPage] = useState<PageId>('home');
-  // `epoch` forza il rimontaggio delle pagine dopo import massivi di dati.
+  // `epoch` cambia dopo un'importazione massiva di dati: ricarica anagrafiche e informazioni senza
+  // rimontare la pagina corrente (altrimenti l'esito dell'importazione scomparirebbe subito).
+  // Le altre pagine si ricaricano da sole quando vengono aperte.
   const [epoch, setEpoch] = useState(0);
   const lookups = useAsync(() => api.getLookups(), [page, epoch]);
   const info = useAsync(() => api.appInfo(), [epoch]);
@@ -41,7 +43,7 @@ export function App() {
       </header>
       {lookups.error && <p className="error">{lookups.error}</p>}
       {l && (
-        <main key={`${page}-${epoch}`}>
+        <main key={page}>
           {page === 'home' && <DashboardPage />}
           {page === 'income' && <MovementsPage kind="income" lookups={l} />}
           {page === 'expense' && <MovementsPage kind="expense" lookups={l} />}
@@ -51,7 +53,7 @@ export function App() {
           {page === 'recap' && <RecapPage />}
           {page === 'wealth' && <WealthPage />}
           {page === 'registry' && <RegistryPage lookups={l} onLookupsChanged={lookups.reload} />}
-          {page === 'settings' && <SettingsPage onDataChanged={refresh} />}
+          {page === 'settings' && <SettingsPage dataVersion={epoch} onDataChanged={refresh} />}
         </main>
       )}
     </div>

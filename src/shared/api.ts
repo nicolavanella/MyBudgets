@@ -1,7 +1,7 @@
 import type { EntityKey } from './entities';
 import type {
-  AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvImportResult,
-  DashboardData, IncomeByYearCategory, Lookups, MysqlConnectionConfig, MysqlImportResult,
+  AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvFile, CsvImportResult,
+  DashboardData, DatabaseCsvExport, DatabaseCsvInspection, DatabaseImportResult, DatabaseTableInfo, IncomeByYearCategory, Lookups, MysqlConnectionConfig, MysqlImportResult,
   Period, RecapRow, Row, SummaryData, WealthRow,
 } from './types';
 
@@ -30,11 +30,19 @@ export interface ApiContract {
   updateWealth(year: number, data: Partial<Omit<WealthRow, 'userID' | 'year'>>): Promise<WealthRow>;
   deleteWealth(year: number): Promise<void>;
 
-  exportExpensesCsv(): Promise<CsvExportResult>;
-  /** Esporta Entrate, Risparmi, Investimenti, Conti o Trasferimenti (con nomi leggibili). */
+  /** Esporta Spese, Entrate, Risparmi, Investimenti, Conti o Trasferimenti (con nomi leggibili). */
   exportEntityCsv(key: EntityKey, period?: Period): Promise<CsvExportResult>;
   importExpensesCsv(text: string): Promise<CsvImportResult>;
   importFromMysql(config: MysqlConnectionConfig): Promise<MysqlImportResult>;
+
+  /** Tabelle del database con il numero di righe (per la scelta di cosa esportare). */
+  listDatabaseTables(): Promise<DatabaseTableInfo[]>;
+  /** Esporta le tabelle indicate come file CSV (uno per tabella, colonne grezze con gli id). */
+  exportDatabaseCsv(tables: string[]): Promise<DatabaseCsvExport>;
+  /** Controlla i CSV di una cartella (intestazioni e valori) senza modificare nulla. */
+  inspectDatabaseCsv(files: CsvFile[]): Promise<DatabaseCsvInspection>;
+  /** Sostituisce il contenuto delle tabelle indicate con quello dei CSV (tutto o niente). */
+  importDatabaseCsv(files: CsvFile[], tables: string[]): Promise<DatabaseImportResult>;
 }
 
 export type ApiMethod = keyof ApiContract;

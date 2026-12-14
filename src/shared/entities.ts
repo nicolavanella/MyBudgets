@@ -6,6 +6,8 @@
  * form lato UI. Così aggiungere un campo significa toccare un solo punto.
  */
 
+import { CATEGORY_TYPE_LABELS, CATEGORY_TYPES, type CategoryType } from './categoryTypes';
+
 export type FieldType = 'text' | 'textarea' | 'number' | 'int' | 'date' | 'bool' | 'select';
 
 /** Anagrafiche a cui un campo `select` può fare riferimento. */
@@ -29,6 +31,8 @@ export interface FieldMeta {
   required?: boolean;
   lookup?: LookupKey;
   maxLength?: number;
+  /** Valori ammessi per un `select` con elenco fisso (alternativa a `lookup`). */
+  options?: { value: string; label: string }[];
   /** Valore usato in creazione se il campo non viene fornito. */
   default?: string | number | boolean | null;
 }
@@ -49,6 +53,8 @@ export interface EntityMeta {
   fields: FieldMeta[];
   /** Colonne mostrate nell'elenco (nomi dei campi). */
   listColumns: string[];
+  /** Tipo di categorie ammesso dal campo `categoryID` (solo i gruppi di quel tipo o Generici). */
+  categoryType?: CategoryType;
 }
 
 const CURRENCY: FieldMeta = {
@@ -118,6 +124,7 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       { name: 'isTaxDeductible', label: 'Detraibile', type: 'bool', default: false },
     ],
     listColumns: ['date', 'name', 'description', 'categoryID', 'amount', 'accountID', 'tags'],
+    categoryType: 'EXPENSE',
   },
   income: {
     key: 'income',
@@ -147,6 +154,7 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       'date', 'name', 'description', 'categoryID', 'amount', 'grossAmount',
       'withholdings', 'accountID', 'source', 'notes', 'tags',
     ],
+    categoryType: 'INCOME',
   },
   saving: {
     key: 'saving',
@@ -168,6 +176,7 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       CURRENCY,
     ],
     listColumns: ['date', 'name', 'description', 'categoryID', 'currentAmount', 'targetAmount', 'accountID'],
+    categoryType: 'SAVING',
   },
   investment: {
     key: 'investment',
@@ -190,6 +199,7 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       CURRENCY,
     ],
     listColumns: ['startDate', 'name', 'description', 'categoryID', 'type', 'investedAmount', 'currentValue', 'accountID'],
+    categoryType: 'INVESTMENT',
   },
   payer: {
     key: 'payer',
@@ -236,9 +246,17 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       { name: 'name', label: 'Nome', type: 'text', required: true, maxLength: 100 },
       { name: 'description', label: 'Descrizione', type: 'textarea' },
       { name: 'icon', label: 'Icona', type: 'text', maxLength: 100 },
+      {
+        name: 'type',
+        label: 'Tipo',
+        type: 'select',
+        required: true,
+        default: 'ANY',
+        options: CATEGORY_TYPES.map((t) => ({ value: t, label: CATEGORY_TYPE_LABELS[t] })),
+      },
       { name: 'color', label: 'Colore (#RRGGBB)', type: 'text', maxLength: 7 },
     ],
-    listColumns: ['name', 'description', 'icon', 'color'],
+    listColumns: ['name', 'description', 'type', 'icon', 'color'],
   },
 };
 

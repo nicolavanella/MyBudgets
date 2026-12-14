@@ -1,8 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { WealthRow } from '../../shared/types';
+import { SortableTh } from '../components/SortableTh';
 import { api, errorMessage } from '../lib/api';
 import { formatNumber } from '../lib/format';
+import { sortRows } from '../lib/sort';
 import { useAsync } from '../lib/useAsync';
+import { useSort } from '../lib/useSort';
 
 const COMPONENTS = ['Cash', 'Risparmi', 'Investimenti', 'Crypto', 'Extra'] as const;
 
@@ -13,6 +16,8 @@ export function WealthPage() {
   const [totalOverride, setTotalOverride] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState<WealthRow | null>(null);
+  const { sort, toggle } = useSort();
+  const rows = useMemo(() => sortRows(data ?? [], sort, (r, key) => Number(r[key as keyof WealthRow])), [data, sort]);
 
   const sum = parts.reduce((a, p) => a + (parseFloat(p) || 0), 0);
   const total = totalOverride ?? sum.toFixed(2);
@@ -59,9 +64,18 @@ export function WealthPage() {
         {error && <p className="error">{error}</p>}
         <div className="table-scroll">
         <table>
-          <thead><tr><th>Anno</th><th className="num">Movimentato</th><th className="num">Importo</th><th className="num">Min</th><th className="num">Max</th><th className="actions" /></tr></thead>
+          <thead>
+            <tr>
+              <SortableTh label="Anno" sortKey="year" sort={sort} onSort={toggle} />
+              <SortableTh label="Movimentato" sortKey="moved_money" sort={sort} onSort={toggle} numeric />
+              <SortableTh label="Importo" sortKey="amount" sort={sort} onSort={toggle} numeric />
+              <SortableTh label="Min" sortKey="min_amount" sort={sort} onSort={toggle} numeric />
+              <SortableTh label="Max" sortKey="max_amount" sort={sort} onSort={toggle} numeric />
+              <th className="actions" />
+            </tr>
+          </thead>
           <tbody>
-            {(data ?? []).map((r) => (
+            {rows.map((r) => (
               <tr key={r.year}>
                 <td>{r.year}</td>
                 <td className="num">{formatNumber(r.moved_money)}</td>

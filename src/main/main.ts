@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { createApi } from './api';
 import { readConfiguredUserId } from './config';
 import { SqliteDatabase } from './db/sqliteDatabase';
@@ -56,6 +56,39 @@ async function bootstrap(): Promise<void> {
     });
     if (res.canceled || res.filePaths.length === 0) return null;
     return readFileSync(res.filePaths[0], 'utf8');
+  });
+
+  // Esportazione database: scrive un file CSV per tabella nella cartella scelta dall'utente.
+  ipcMain.handle('dialog:saveFiles', async (_e, list: { name: string; content: string }[]) => {
+    const res = await dialog.showOpenDialog({
+      title: 'Scegli la cartella in cui salvare i file CSV',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const dir = res.filePaths[0];
+    for (const file of list) {
+      // Difesa: il nome deve essere un semplice «tabella.csv», mai un percorso.
+      if (basename(file.name) !== file.name || !/^[A-Za-z0-9_]+\.csv$/.test(file.name)) {
+        throw new Error(`Nome file non valido: ${file.name}`);
+      }
+      writeFileSync(join(dir, file.name), '\uFEFF' + file.content, 'utf8');
+    }
+    return { dir, count: list.length };
+  });
+
+  // Importazione database: legge tutti i file .csv della cartella scelta (max 50 MB ciascuno).
+  ipcMain.handle('dialog:openFolder', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Scegli la cartella con i file CSV da importare',
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const dir = res.filePaths[0];
+    const files = readdirSync(dir)
+      .filter((name) => name.toLowerCase().endsWith('.csv'))
+      .filter((name) => statSync(join(dir, name)).size <= 50 * 1024 * 1024)
+      .map((name) => ({ name, content: readFileSync(join(dir, name), 'utf8') }));
+    return { dir, files };
   });
 
   app.on('window-all-closed', () => {

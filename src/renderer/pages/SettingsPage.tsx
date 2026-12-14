@@ -1,32 +1,201 @@
 import { useState } from 'react';
-import type { CsvImportResult, MysqlConnectionConfig, MysqlImportResult } from '../../shared/types';
+import type {
+  CsvFile, DatabaseCsvInspection, DatabaseImportResult, MysqlConnectionConfig, MysqlImportResult,
+} from '../../shared/types';
 import { api, errorMessage, files } from '../lib/api';
 import { useAsync } from '../lib/useAsync';
 
-export function SettingsPage({ onDataChanged }: { onDataChanged: () => void }) {
-  const info = useAsync(() => api.appInfo(), []);
-  const [csvMsg, setCsvMsg] = useState<string | null>(null);
-  const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null);
+export function SettingsPage({ onDataChanged, dataVersion }: { onDataChanged: () => void; dataVersion: number }) {
+  const info = useAsync(() => api.appInfo(), [dataVersion]);
+  return (
+    <div>
+      <h2>Impostazioni</h2>
+      <section className="card" data-testid="app-info">
+        <h3>Informazioni</h3>
+        {info.data && (
+          <ul className="plain">
+            <li>Versione: {info.data.version}</li>
+            <li>Utente: {info.data.username} (ID {info.data.userId})</li>
+            <li>Database: <code>{info.data.dbPath}</code></li>
+          </ul>
+        )}
+      </section>
+      <DatabaseExport dataVersion={dataVersion} />
+      <DatabaseImport onDataChanged={onDataChanged} />
+      <MysqlImport onDataChanged={onDataChanged} />
+    </div>
+  );
+}
 
-  async function exportCsv() {
+/** Esporta le tabelle scelte come file CSV (uno per tabella) in una cartella. */
+function DatabaseExport({ dataVersion }: { dataVersion: number }) {
+  const tables = useAsync(() => api.listDatabaseTables(), [dataVersion]);
+  const [selected, setSelected] = useState<Set<string> | null>(null); // null = tutte (valore iniziale)
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+
+  const all = tables.data?.map((t) => t.table) ?? [];
+  const chosen = selected ?? new Set(all);
+
+  const toggle = (table: string) => {
+    const next = new Set(chosen);
+    if (next.has(table)) next.delete(table);
+    else next.add(table);
+    setSelected(next);
+  };
+
+  async function exportTables() {
     try {
-      const res = await api.exportExpensesCsv();
-      const saved = await files.save(res.suggestedName, res.csv);
-      setCsvMsg(saved ? `Esportate ${res.count} spese.` : 'Esportazione annullata.');
-    } catch (err) { setCsvMsg(errorMessage(err)); }
+      const result = await api.exportDatabaseCsv([...chosen]);
+      const saved = await files.saveFolder(result.files);
+      setMessage(saved ? { text: `Esportate ${saved.count} tabelle in ${saved.dir}` } : null);
+    } catch (err) {
+      setMessage({ text: errorMessage(err), error: true });
+    }
   }
 
-  async function importCsv() {
+  return (
+    <section className="card" data-testid="db-export">
+      <h3>Esporta database (CSV)</h3>
+      <p className="muted">
+        Crea un file CSV per ogni tabella scelta, con le colonne grezze (id compresi), nella cartella che indichi.
+        Di default sono selezionate tutte le tabelle. Attenzione: la tabella <code>user</code> contiene le password cifrate.
+      </p>
+      <div className="toolbar">
+        <button onClick={() => setSelected(new Set(all))}>Seleziona tutte</button>
+        <button onClick={() => setSelected(new Set())}>Deseleziona tutte</button>
+      </div>
+      <div className="check-grid">
+        {(tables.data ?? []).map((t) => (
+          <label key={t.table} className="check">
+            <input
+              type="checkbox"
+              data-testid={`export-table-${t.table}`}
+              checked={chosen.has(t.table)}
+              onChange={() => toggle(t.table)}
+            />
+            <span>{t.table} <span className="muted">({t.rows})</span></span>
+          </label>
+        ))}
+      </div>
+      <div className="toolbar">
+        <button className="primary" disabled={chosen.size === 0} onClick={exportTables} data-testid="db-export-run">
+          Esporta {chosen.size} {chosen.size === 1 ? 'tabella' : 'tabelle'}…
+        </button>
+      </div>
+      {tables.error && <p className="error">{tables.error}</p>}
+      {message && <p className={message.error ? 'error' : 'info'} data-testid="db-export-info">{message.text}</p>}
+    </section>
+  );
+}
+
+/** Importa i CSV di una cartella sostituendo il contenuto delle tabelle scelte. */
+function DatabaseImport({ onDataChanged }: { onDataChanged: () => void }) {
+  const [folder, setFolder] = useState<{ dir: string; files: CsvFile[] } | null>(null);
+  const [inspection, setInspection] = useState<DatabaseCsvInspection | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [result, setResult] = useState<DatabaseImportResult | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function chooseFolder() {
     try {
-      const text = await files.open();
-      if (text === null) return;
-      const res = await api.importExpensesCsv(text);
-      setCsvResult(res);
-      setCsvMsg(res.errors.length === 0 ? `Importate ${res.imported} spese.` : 'Nessuna spesa importata: correggi gli errori e riprova.');
-      if (res.imported > 0) onDataChanged();
-    } catch (err) { setCsvMsg(errorMessage(err)); setCsvResult(null); }
+      const picked = await files.openFolder();
+      if (!picked) return;
+      const found = await api.inspectDatabaseCsv(picked.files);
+      setFolder(picked);
+      setInspection(found);
+      setSelected(new Set(found.tables.filter((t) => t.errors.length === 0).map((t) => t.table)));
+      setResult(null);
+      setMessage(found.tables.length === 0 ? { text: 'Nessun file CSV riconosciuto in questa cartella.', error: true } : null);
+    } catch (err) {
+      setMessage({ text: errorMessage(err), error: true });
+    }
   }
 
+  const toggle = (table: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(table)) next.delete(table);
+      else next.add(table);
+      return next;
+    });
+
+  async function runImport() {
+    if (!folder || selected.size === 0) return;
+    const names = [...selected].join(', ');
+    if (!window.confirm(`Il contenuto di queste tabelle verrà SOSTITUITO con quello dei file CSV:\n\n${names}\n\nContinuare?`)) return;
+    setBusy(true);
+    try {
+      const res = await api.importDatabaseCsv(folder.files, [...selected]);
+      setResult(res);
+      setMessage({ text: `Importazione completata: ${res.total} righe in ${Object.keys(res.tables).length} tabelle.` });
+      onDataChanged();
+    } catch (err) {
+      setResult(null);
+      setMessage({ text: errorMessage(err), error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" data-testid="db-import">
+      <h3>Importa database (CSV)</h3>
+      <p className="muted">
+        Scegli una cartella con i file CSV (<code>expense.csv</code>, <code>account.csv</code>…, come quelli dell'esportazione).
+        Il contenuto delle tabelle selezionate viene sostituito, tutto o niente: in caso di errore non cambia nulla.
+        I campi vuoti diventano «assenti» (NULL).
+      </p>
+      <div className="toolbar">
+        <button onClick={chooseFolder} data-testid="db-import-choose">Scegli cartella…</button>
+        {folder && <span className="muted">{folder.dir}</span>}
+      </div>
+
+      {inspection && inspection.tables.length > 0 && (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th /><th>Tabella</th><th>File</th><th className="num">Righe</th><th>Controllo</th></tr></thead>
+              <tbody>
+                {inspection.tables.map((t) => (
+                  <tr key={t.table}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Importa ${t.table}`}
+                        data-testid={`import-table-${t.table}`}
+                        checked={selected.has(t.table)}
+                        disabled={t.errors.length > 0}
+                        onChange={() => toggle(t.table)}
+                      />
+                    </td>
+                    <td>{t.table}</td>
+                    <td>{t.file}</td>
+                    <td className="num">{t.rows}</td>
+                    <td className={t.errors.length > 0 ? 'text error' : 'text positive'} title={t.errors.join('\n')}>
+                      {t.errors.length > 0 ? t.errors[0] : 'OK'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {inspection.ignored.length > 0 && <p className="muted">File ignorati: {inspection.ignored.join(', ')}</p>}
+          <div className="toolbar">
+            <button className="primary" disabled={busy || selected.size === 0} onClick={runImport} data-testid="db-import-run">
+              {busy ? 'Importazione…' : `Importa ${selected.size} ${selected.size === 1 ? 'tabella' : 'tabelle'}`}
+            </button>
+          </div>
+        </>
+      )}
+      {message && <p className={message.error ? 'error import-message' : 'info'} data-testid="db-import-info">{message.text}</p>}
+      {result && <ul className="plain">{Object.entries(result.tables).map(([t, n]) => <li key={t}>{t}: {n}</li>)}</ul>}
+    </section>
+  );
+}
+
+/** Copia tutti i dati dal vecchio database MySQL (sola lettura). */
+function MysqlImport({ onDataChanged }: { onDataChanged: () => void }) {
   const [cfg, setCfg] = useState<MysqlConnectionConfig>({ host: 'localhost', port: 3306, user: '', password: '', database: 'mybudgets' });
   const [busy, setBusy] = useState(false);
   const [mysqlMsg, setMysqlMsg] = useState<string | null>(null);
@@ -48,51 +217,21 @@ export function SettingsPage({ onDataChanged }: { onDataChanged: () => void }) {
   const set = <K extends keyof MysqlConnectionConfig>(k: K, v: MysqlConnectionConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
 
   return (
-    <div>
-      <h2>Impostazioni</h2>
-      <section className="card" data-testid="app-info">
-        <h3>Informazioni</h3>
-        {info.data && (
-          <ul className="plain">
-            <li>Versione: {info.data.version}</li>
-            <li>Utente: {info.data.username} (ID {info.data.userId})</li>
-            <li>Database: <code>{info.data.dbPath}</code></li>
-          </ul>
-        )}
-      </section>
-
-      <section className="card">
-        <h3>Spese in CSV</h3>
-        <div className="toolbar">
-          <button onClick={exportCsv}>Esporta spese…</button>
-          <button onClick={importCsv}>Importa spese…</button>
-        </div>
-        <p className="muted">
-          Colonne riconosciute per nome: categoryID, accountID, name, date (AAAA-MM-GG), amount, currency; facoltative: description, tags.
-          Le colonne Id e userID vengono ignorate. L'importazione è «tutto o niente».
-        </p>
-        {csvMsg && <p>{csvMsg}</p>}
-        {csvResult && csvResult.errors.length > 0 && (
-          <ul className="error">{csvResult.errors.map((e) => <li key={e.line}>Riga {e.line}: {e.message}</li>)}</ul>
-        )}
-      </section>
-
-      <section className="card">
-        <h3>Importa dal database MySQL</h3>
-        <p className="muted">Copia tutti i dati dal vecchio database MySQL (sola lettura) sostituendo quelli presenti nell'app.</p>
-        <div className="form-grid">
-          <label><span>Host</span><input aria-label="Host" value={cfg.host} onChange={(e) => set('host', e.target.value)} /></label>
-          <label><span>Porta</span><input aria-label="Porta" type="number" value={cfg.port} onChange={(e) => set('port', Number(e.target.value))} /></label>
-          <label><span>Utente</span><input aria-label="Utente MySQL" value={cfg.user} onChange={(e) => set('user', e.target.value)} /></label>
-          <label><span>Password</span><input aria-label="Password MySQL" type="password" value={cfg.password} onChange={(e) => set('password', e.target.value)} /></label>
-          <label><span>Database</span><input aria-label="Database" value={cfg.database} onChange={(e) => set('database', e.target.value)} /></label>
-        </div>
-        <div className="toolbar"><button className="primary" disabled={busy || !cfg.user} onClick={importMysql}>{busy ? 'Importazione…' : 'Importa da MySQL'}</button></div>
-        {mysqlMsg && <p>{mysqlMsg}</p>}
-        {mysqlRes && (
-          <ul className="plain">{Object.entries(mysqlRes.tables).map(([t, n]) => <li key={t}>{t}: {n}</li>)}</ul>
-        )}
-      </section>
-    </div>
+    <section className="card">
+      <h3>Importa dal database MySQL</h3>
+      <p className="muted">Copia tutti i dati dal vecchio database MySQL (sola lettura) sostituendo quelli presenti nell'app.</p>
+      <div className="form-grid">
+        <label><span>Host</span><input aria-label="Host" value={cfg.host} onChange={(e) => set('host', e.target.value)} /></label>
+        <label><span>Porta</span><input aria-label="Porta" type="number" value={cfg.port} onChange={(e) => set('port', Number(e.target.value))} /></label>
+        <label><span>Utente</span><input aria-label="Utente MySQL" value={cfg.user} onChange={(e) => set('user', e.target.value)} /></label>
+        <label><span>Password</span><input aria-label="Password MySQL" type="password" value={cfg.password} onChange={(e) => set('password', e.target.value)} /></label>
+        <label><span>Database</span><input aria-label="Database" value={cfg.database} onChange={(e) => set('database', e.target.value)} /></label>
+      </div>
+      <div className="toolbar"><button className="primary" disabled={busy || !cfg.user} onClick={importMysql}>{busy ? 'Importazione…' : 'Importa da MySQL'}</button></div>
+      {mysqlMsg && <p>{mysqlMsg}</p>}
+      {mysqlRes && (
+        <ul className="plain">{Object.entries(mysqlRes.tables).map(([t, n]) => <li key={t}>{t}: {n}</li>)}</ul>
+      )}
+    </section>
   );
 }

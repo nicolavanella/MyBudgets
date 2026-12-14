@@ -1,7 +1,7 @@
 # SPEC — myBudgets (versione Electron)
 
-**Versione specifiche:** 0.4 — allineata al rilascio 0.2.0 dell'app
-**Data:** 2026-11-08
+**Versione specifiche:** 0.5 — allineata al rilascio 0.3.0 dell'app
+**Data:** 2026-11-09
 
 ## 1. Obiettivo
 Replicare in un'app desktop Electron le funzionalità dell'app PHP (myBudgets-PHP),
@@ -9,6 +9,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 
 - **Fase 1 (rilascio 0.1.0, completata):** parità funzionale (escluso ETF) + CRUD completo.
 - **Rilascio 0.2.0:** leggibilità delle tabelle, tema chiaro/scuro, esportazione CSV delle entità.
+- **Rilascio 0.3.0:** categorie per tipo nei form, ordinamento per colonna, CSV delle spese nella pagina Spese, esportazione/importazione del database in CSV.
 - **Fase 2 (futura):** sezione ETF, login, nuove funzioni.
 
 ## 2. Funzionalità
@@ -24,13 +25,18 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F6 | Investimenti | `investments.php` | Elenco con filtro e totale | ✅ |
 | F7 | Recap | `recap.php` | Riepilogo annuale con percentuali e grafico | ✅ |
 | F8 | Patrimonio | `wealth.php` | Salvataggio annuale con min/max storici, elenco | ✅ |
-| F9 | Import/Export CSV delle spese | `import_process.php`, `export_process.php` | Export/import delle spese (da Impostazioni, formato dell'app PHP) | ✅ |
+| F9 | Import/Export CSV delle spese | `import_process.php`, `export_process.php` | Pulsanti «Importa CSV» ed «Esporta CSV» nella pagina **Spese** (dalla 0.3.0; prima in Impostazioni). L'export usa il formato unico di F13; l'import riconosce le colonne per nome, rispetta `isTaxDeductible`, è «tutto o niente» e mostra gli errori riga per riga | ✅ |
 | F10 | Modifica e cancellazione | — (nuovo) | Update/Delete per conti, trasferimenti, spese, entrate, risparmi, investimenti, patrimonio, categorie, gruppi, pagatori | ✅ |
 | F11 | Utente corrente configurabile | — (nuovo) | `UserContext` unica sorgente di `userID` (default 3; env `MYBUDGETS_USER_ID` o `config.json`) | ✅ |
 | F12 | Importazione da MySQL | — (nuovo) | Copia in SQLite di tutti i dati del DB MySQL, preservando gli id | ✅ (vedi §7) |
-| F13 | Esportazione CSV delle entità | — (nuovo, 0.2.0) | Pulsante «Esporta CSV» su Entrate, Risparmi, Investimenti, Conti e Trasferimenti. File con `id` + tutti i campi + colonne con i **nomi** leggibili (categoria, conto, pagatore); per i Conti anche `currentAmount`. Rispetta il periodo selezionato nella pagina (per Conti e Trasferimenti, privi di filtro, esporta tutto). Nome file `entrate-AAAA-MM-GG.csv`, UTF-8 con BOM | ✅ |
+| F13 | Esportazione CSV delle entità | — (nuovo, 0.2.0; Spese dalla 0.3.0) | Pulsante «Esporta CSV» su Spese, Entrate, Risparmi, Investimenti, Conti e Trasferimenti. File con `id` + tutti i campi + colonne con i **nomi** leggibili (categoria, conto, pagatore); per i Conti anche `currentAmount`. Rispetta il periodo selezionato nella pagina (per Conti e Trasferimenti, privi di filtro, esporta tutto). Nome file `entrate-AAAA-MM-GG.csv`, UTF-8 con BOM | ✅ |
 | F14 | Tema chiaro/scuro | — (nuovo, 0.2.0) | Selettore Automatico (segue il sistema) / Chiaro / Scuro in testata; scelta ricordata; vale per pagine, tabelle, finestre e grafici (ridisegnati) | ✅ |
 | F15 | Leggibilità delle tabelle | — (nuovo, 0.2.0) | Titoli allineati ai valori (numeri e importi a destra), righe alternate, altezza massima di intestazione + 10 righe con scorrimento e intestazione fissa; testi lunghi su una riga con puntini e testo completo nel tooltip | ✅ |
+
+| F16 | Ordinamento per colonna | — (nuovo, 0.3.0) | Clic sul titolo: crescente → decrescente → ordine originale (▲/▼ sulla colonna attiva, anche da tastiera). Su tutte le tabelle di Entrate, Spese, Risparmi, Investimenti, Conti, Trasferimenti, Recap, Patrimonio e Anagrafiche. Ordina per ciò che si vede (nomi per conti/categorie, date cronologiche, numeri come numeri, testi all'italiana con numeri «naturali»); i valori mancanti restano in fondo | ✅ |
+| F17 | Categorie per tipo | — (nuovo, 0.3.0) | Ogni gruppo di categorie ha un **tipo** (Entrata, Spesa, Risparmio, Investimento, Generico). Nei form Spese/Entrate/Risparmi/Investimenti compaiono solo le categorie del tipo giusto più quelle Generiche; la categoria già assegnata a un record in modifica resta selezionabile («altro tipo»). Il server rifiuta categorie di tipo sbagliato in inserimento e quando la categoria cambia (vale anche per l'import CSV delle spese). Tipo dedotto per i dati esistenti: dal nome del gruppo (income/expense/saving/investment e equivalenti italiani), altrimenti dagli id 1–4 (1 Income, 2 Expense, 3 Saving, 4 Investment), altrimenti Generico | ✅ |
+| F18 | Database in CSV | — (nuovo, 0.3.0) | In Impostazioni: **Esporta** (scelta delle tabelle, tutte di default → un `<tabella>.csv` per tabella in una cartella, colonne grezze con gli id, UTF-8 con BOM) e **Importa** (scelta cartella → elenco dei file riconosciuti con controllo di intestazioni e valori → sostituzione del contenuto delle tabelle selezionate, tutto o niente). Campo vuoto = NULL. Si può importare un CSV senza la colonna `type` dei gruppi (viene dedotta) | ✅ |
+| F19 | Campo «Detraibile» allineato | — (0.3.0) | La casella è allineata a sinistra con gli altri campi, con l'etichetta a destra e centrata sulla riga | ✅ |
 
 ### 2.2 Fuori ambito (rimandato)
 - Sezione ETF (`etf*.php`, `addEtf.php`, `updateEtfPrices.php`, `testYahoo.php`, `prezzi_storici.json`).
@@ -48,6 +54,7 @@ Conversioni di tipo: DECIMAL→REAL (importi arrotondati a 2 decimali in scrittu
 date/datetime→TEXT ('AAAA-MM-GG[ HH:MM:SS]'), tinyint(1)→INTEGER, ENUM→TEXT con CHECK.
 Le chiavi esterne sono attive e identiche al dump. `modifiedAt` è aggiornato dal codice (SQLite non ha ON UPDATE).
 Migrazione 2: valute di base (EUR, USD, GBP, CHF).
+Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INVESTMENT, ANY; default ANY) con classificazione dei gruppi esistenti. Il vecchio DB MySQL non ha questa colonna: l'importazione la deduce con la stessa regola.
 
 ## 4. Anomalie dell'app PHP e decisioni
 | # | Anomalia | Decisione |
@@ -91,9 +98,15 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 - Non c'è conversione di valuta (come nell'app PHP): i totali sommano gli importi indipendentemente dalla valuta.
 - Il passaggio di SQLite → MySQL come database principale non è ancora disponibile (serve uno schema MySQL e le migrazioni per il dialetto MySQL); l'architettura lo prevede.
 
+### Note di 0.3.0
+- **Regole dell'importazione CSV del database:** colonne riconosciute per nome (senza distinguere maiuscole), colonne sconosciute o mancanti = errore (tranne `type` dei gruppi); interi, decimali (separatore: punto) e date (AAAA-MM-GG, con ora per i timestamp) vengono verificati; max 20 errori mostrati. Le tabelle si sostituiscono con id conservati.
+- **Protezioni:** sostituire `user`, `categorygroup` o `transaction` senza le tabelle che verrebbero eliminate a cascata (es. account/spese/entrate, category, transactionentry) è rifiutato; sostituire una tabella ancora usata da tabelle non selezionate è rifiutato. In entrambi i casi non cambia nulla.
+- **Sicurezza:** l'esportazione di `user` include le password cifrate (avviso in interfaccia). I nomi file scritti sono limitati a `tabella.csv`.
+- Il formato dell'esportazione CSV delle spese non è più quello dell'app PHP (ora come le altre esportazioni, con periodo e nomi leggibili); l'importazione resta compatibile con entrambi perché riconosce le colonne per nome.
+- Il tipo di un gruppo si può cambiare in Anagrafiche: i record già esistenti non vengono ricontrollati (restano com'erano).
+
 ### Note di 0.2.0
 - L'altezza a 10 righe vale per tutte le tabelle generate dall'app (Entrate, Spese, Risparmi, Investimenti, Conti, Trasferimenti, Anagrafiche) più Recap e Patrimonio; la tabella dei movimenti di un conto e le tabelle di riepilogo non sono limitate.
-- Le Spese non hanno il pulsante «Esporta CSV» nella tabella: restano esportabili da Impostazioni, nel formato dell'app PHP (compatibile con l'import).
 - Il tema è una preferenza della finestra (localStorage), non dei dati: non dipende dall'utente.
 
 ## 8. Vincoli

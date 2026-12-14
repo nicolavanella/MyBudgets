@@ -21,8 +21,8 @@ const table = async (key: Parameters<typeof exportEntityCsv>[2], period?: Parame
 };
 
 describe('esportazione CSV di entità (F13)', () => {
-  it('copre Entrate, Risparmi, Investimenti, Conti e Trasferimenti', () => {
-    expect([...EXPORTABLE_ENTITIES].sort()).toEqual(['account', 'accounttransfer', 'income', 'investment', 'saving']);
+  it('copre Spese, Entrate, Risparmi, Investimenti, Conti e Trasferimenti', () => {
+    expect([...EXPORTABLE_ENTITIES].sort()).toEqual(['account', 'accounttransfer', 'expense', 'income', 'investment', 'saving']);
   });
 
   it('entrate: id + campi + nomi leggibili di categoria, conto e pagatore', async () => {
@@ -88,8 +88,18 @@ describe('esportazione CSV di entità (F13)', () => {
     expect(objects).toEqual([]);
   });
 
+  it('spese: periodo, nomi leggibili e colonna isTaxDeductible', async () => {
+    await crud.create('expense', f.userId, { date: '2026-10-05', name: 'Visita', categoryID: f.catExtra, accountID: f.accountA, amount: 80, currency: 'EUR', isTaxDeductible: true });
+    await crud.create('expense', f.userId, { date: '2026-09-05', name: 'Vecchia', categoryID: f.catExtra, accountID: f.accountA, amount: 1, currency: 'EUR' });
+    const { res, header, objects } = await table('expense', { filter: 'month', month: 10, year: 2026 });
+    expect(res.suggestedName).toBe('spese-2026-11-08.csv');
+    expect(header).toEqual(expect.arrayContaining(['categoryID', 'categoryName', 'accountID', 'accountName', 'isTaxDeductible']));
+    expect(objects).toHaveLength(1);
+    expect(objects[0]).toMatchObject({ name: 'Visita', categoryName: 'Svago', accountName: 'Conto A', isTaxDeductible: '1' });
+  });
+
   it('entità non esportabili vengono rifiutate', async () => {
     await expect(exportEntityCsv(f.db, f.userId, 'category')).rejects.toMatchObject({ code: 'VALIDATION' });
-    await expect(exportEntityCsv(f.db, f.userId, 'expense')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(exportEntityCsv(f.db, f.userId, 'payer')).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 });

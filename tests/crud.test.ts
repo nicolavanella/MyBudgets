@@ -192,3 +192,54 @@ describe('delete', () => {
     await expect(crud.delete('expense', f.userId, 9999)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('categorie adatte al form (F17)', () => {
+  // Gruppi tipizzati: Entrata, Spesa, Risparmio, Investimento e uno Generico
+  let groups: Record<string, number>;
+  let cats: Record<string, number>;
+  beforeEach(async () => {
+    groups = {};
+    cats = {};
+    for (const [type, name] of [['INCOME', 'In'], ['EXPENSE', 'Out'], ['SAVING', 'Sav'], ['INVESTMENT', 'Inv'], ['ANY', 'Any']] as const) {
+      groups[type] = (await f.db.execute('INSERT INTO `categorygroup` (`name`,`type`) VALUES (?,?)', [name, type])).lastInsertId;
+      cats[type] = (await f.db.execute('INSERT INTO `category` (`groupID`,`name`) VALUES (?,?)', [groups[type], `cat-${type}`])).lastInsertId;
+    }
+  });
+  const base = () => ({ date: '2026-10-05', name: 'X', accountID: f.accountA, amount: 1, currency: 'EUR' });
+
+  it('spesa: solo categorie di gruppi Spesa o Generici', async () => {
+    await crud.create('expense', f.userId, { ...base(), categoryID: cats.EXPENSE });
+    await crud.create('expense', f.userId, { ...base(), categoryID: cats.ANY });
+    await expect(crud.create('expense', f.userId, { ...base(), categoryID: cats.INCOME })).rejects.toThrow(/non adatta a spese.*«Entrata»/);
+    await expect(crud.create('expense', f.userId, { ...base(), categoryID: cats.SAVING })).rejects.toMatchObject({ code: 'VALIDATION', field: 'categoryID' });
+  });
+
+  it('entrata, risparmio e investimento accettano solo il proprio tipo', async () => {
+    await crud.create('income', f.userId, { ...base(), categoryID: cats.INCOME });
+    await expect(crud.create('income', f.userId, { ...base(), categoryID: cats.EXPENSE })).rejects.toThrow(/non adatta a entrate/);
+    await crud.create('saving', f.userId, { ...base(), categoryID: cats.SAVING });
+    await expect(crud.create('saving', f.userId, { ...base(), categoryID: cats.INVESTMENT })).rejects.toThrow(/non adatta a risparmi/);
+    await crud.create('investment', f.userId, { ...base(), categoryID: cats.INVESTMENT, investedAmount: 10 });
+    await expect(crud.create('investment', f.userId, { ...base(), categoryID: cats.INCOME, investedAmount: 10 })).rejects.toThrow(/non adatta a investimenti/);
+  });
+
+  it('in modifica il controllo scatta solo se la categoria CAMBIA', async () => {
+    // record "storico" con una categoria di tipo diverso (come nei dati importati)
+    const legacy = await insertExpense(f.db, f, { date: '2026-10-01', amount: 5, categoryID: cats.INCOME, name: 'storica' });
+    const id = legacy.lastInsertId;
+    // il form invia anche la categoria invariata: deve poter salvare altre modifiche
+    const ok = await crud.update('expense', f.userId, id, { categoryID: cats.INCOME, name: 'rinominata', amount: 7 });
+    expect(ok).toMatchObject({ name: 'rinominata', amount: 7, categoryID: cats.INCOME });
+    // cambiare verso un'altra categoria sbagliata no, verso una giusta sì
+    await expect(crud.update('expense', f.userId, id, { categoryID: cats.SAVING })).rejects.toThrow(/non adatta/);
+    expect((await crud.update('expense', f.userId, id, { categoryID: cats.EXPENSE })).categoryID).toBe(cats.EXPENSE);
+  });
+
+  it('il tipo del gruppo si imposta in creazione e modifica; valori non ammessi rifiutati', async () => {
+    const g = await crud.create('categorygroup', f.userId, { name: 'Nuovo', type: 'EXPENSE' });
+    expect(g.type).toBe('EXPENSE');
+    expect((await crud.create('categorygroup', f.userId, { name: 'Senza tipo' })).type).toBe('ANY');
+    expect((await crud.update('categorygroup', f.userId, g.id as number, { type: 'SAVING' })).type).toBe('SAVING');
+    await expect(crud.create('categorygroup', f.userId, { name: 'Boh', type: 'BOH' })).rejects.toThrow(/Tipo: valore non ammesso/);
+  });
+});

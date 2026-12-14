@@ -12,11 +12,11 @@ export class LookupRepository {
         [userId],
       ),
       this.db.query<Lookups['categories'][number]>(
-        `SELECT c.\`id\`, c.\`name\`, c.\`groupID\`, g.\`name\` AS groupName, c.\`priority\`
+        `SELECT c.\`id\`, c.\`name\`, c.\`groupID\`, g.\`name\` AS groupName, g.\`type\` AS groupType, c.\`priority\`
          FROM \`category\` c JOIN \`categorygroup\` g ON g.\`id\` = c.\`groupID\`
          ORDER BY g.\`name\`, c.\`name\``,
       ),
-      this.db.query<Lookups['categoryGroups'][number]>('SELECT `id`, `name` FROM `categorygroup` ORDER BY `name`'),
+      this.db.query<Lookups['categoryGroups'][number]>('SELECT `id`, `name`, `type` FROM `categorygroup` ORDER BY `name`'),
       this.db.query<Lookups['payers'][number]>(
         'SELECT `id`, `name` FROM `payers` WHERE `userID` = ? ORDER BY `name`',
         [userId],
