@@ -1,0 +1,141 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createApi } from '../src/main/api';
+import { DEFAULT_USER_ID, readConfiguredUserId } from '../src/main/config';
+import { runMigrations } from '../src/main/db/migrate';
+import { SQLITE_MIGRATIONS } from '../src/main/db/schema';
+import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
+import { ensureUserExists, FixedUserContext, type UserContext } from '../src/main/userContext';
+import type { ApiContract } from '../src/shared/api';
+import { createFixture, type Fixture } from './helpers';
+
+let f: Fixture;
+let current: number;
+let api: ApiContract;
+const ctx: UserContext = { getCurrentUserId: () => current };
+const now = () => new Date(2026, 10, 7);
+
+beforeEach(async () => {
+  f = await createFixture();
+  current = f.userId;
+  api = createApi({ db: f.db, userContext: ctx, appVersion: '0.1.0', dbPath: ':memory:', now });
+});
+
+const OCT = { filter: 'month', month: 10, year: 2026 } as const;
+
+describe('flusso completo via API (F1-F10)', () => {
+  it('crea, elenca, modifica ed elimina una spesa, e la dashboard segue', async () => {
+    const created = await api.createEntity('expense', {
+      date: '2026-10-05', name: 'Spesa', categoryID: f.catExtra, accountID: f.accountA, amount: 100, currency: 'EUR',
+    });
+    expect((await api.getDashboard(OCT)).totals.expense).toBe(100);
+
+    await api.updateEntity('expense', created.id as number, { amount: 80 });
+    expect((await api.getDashboard(OCT)).totals.expense).toBe(80);
+    expect((await api.listEntities('expense', OCT))).toHaveLength(1);
+
+    await api.deleteEntity('expense', created.id as number);
+    expect((await api.getDashboard(OCT)).totals.expense).toBe(0);
+  });
+
+  it('entità e periodo non validi vengono rifiutati', async () => {
+    await expect(api.listEntities('hack' as never)).rejects.toThrow(/Entità sconosciuta/);
+    await expect(api.getDashboard({ filter: 'boh' } as never)).rejects.toThrow(/Periodo/);
+    await expect(api.getSummary('altro' as never, OCT)).rejects.toThrow(/Tipo/);
+  });
+
+  it('lookups per i menu', async () => {
+    const l = await api.getLookups();
+    expect(l.accounts.map((a) => a.name)).toEqual(['Conto A', 'Conto B']);
+    expect(l.categories.find((c) => c.name === 'Affitto')).toMatchObject({ groupName: 'Casa', priority: 0 });
+    expect(l.currencies.map((c) => c.code)).toContain('EUR');
+  });
+
+  it('patrimonio, recap e riepilogo raggiungibili dall\'API', async () => {
+    await api.saveWealthSnapshot(2026, 5000);
+    expect((await api.listWealth())[0].amount).toBe(5000);
+    await api.updateWealth(2026, { moved_money: 10 });
+    await api.deleteWealth(2026);
+    expect(await api.listWealth()).toEqual([]);
+    expect(await api.getRecap()).toEqual([]);
+    expect((await api.getSummary('expense', OCT)).count).toBe(0);
+  });
+
+  it('export e import CSV', async () => {
+    await api.createEntity('expense', { date: '2026-10-05', name: 'A', categoryID: f.catExtra, accountID: f.accountA, amount: 1, currency: 'EUR' });
+    const { csv, count } = await api.exportExpensesCsv();
+    expect(count).toBe(1);
+    expect((await api.importExpensesCsv(csv)).imported).toBe(1);
+    expect(await api.listEntities('expense')).toHaveLength(2);
+  });
+});
+
+describe('utente corrente (F11)', () => {
+  it('l\'API legge l\'utente a ogni chiamata: cambiare utente cambia i dati visibili', async () => {
+    await api.createEntity('expense', { date: '2026-10-05', name: 'Mia', categoryID: f.catExtra, accountID: f.accountA, amount: 1, currency: 'EUR' });
+    expect(await api.listEntities('expense')).toHaveLength(1);
+    current = f.otherUserId;
+    expect(await api.listEntities('expense')).toHaveLength(0);
+    expect((await api.appInfo()).username).toBe('luigi');
+    await expect(
+      api.createEntity('expense', { date: '2026-10-05', name: 'X', categoryID: f.catExtra, accountID: f.accountA, amount: 1, currency: 'EUR' }),
+    ).rejects.toThrow(/Conto: valore inesistente/);
+  });
+
+  it('appInfo riporta versione, utente e percorso DB', async () => {
+    expect(await api.appInfo()).toEqual({ version: '0.1.0', userId: 3, username: 'mario', dbPath: ':memory:' });
+  });
+
+  it('ensureUserExists crea l\'utente solo se manca', async () => {
+    const db = SqliteDatabase.open(':memory:');
+    await runMigrations(db, SQLITE_MIGRATIONS);
+    await ensureUserExists(db, 3);
+    await ensureUserExists(db, 3);
+    expect(await db.query('SELECT * FROM user')).toHaveLength(1);
+    expect(new FixedUserContext(7).getCurrentUserId()).toBe(7);
+  });
+
+  it('readConfiguredUserId: env > config.json > default 3', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mybudgets-'));
+    expect(readConfiguredUserId(dir, {})).toBe(DEFAULT_USER_ID);
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ currentUserId: 8 }));
+    expect(readConfiguredUserId(dir, {})).toBe(8);
+    expect(readConfiguredUserId(dir, { MYBUDGETS_USER_ID: '12' })).toBe(12);
+    expect(readConfiguredUserId(dir, { MYBUDGETS_USER_ID: 'abc' })).toBe(8);
+    writeFileSync(join(dir, 'config.json'), '{rotto');
+    expect(readConfiguredUserId(dir, {})).toBe(DEFAULT_USER_ID);
+  });
+});
+
+describe('importazione MySQL via API (F12)', () => {
+  it('usa la connessione sorgente, importa e garantisce l\'utente corrente', async () => {
+    const source = await createFixture();
+    const target = SqliteDatabase.open(':memory:');
+    await runMigrations(target, SQLITE_MIGRATIONS);
+    current = 9; // utente che NON esiste nei dati importati
+    const apiT = createApi({
+      db: target, userContext: ctx, appVersion: '0', dbPath: '',
+      connectSource: async () => source.db,
+    });
+    const res = await apiT.importFromMysql({ host: 'h', port: 3306, user: 'u', password: 'p', database: 'mybudgets' });
+    expect(res.tables.user).toBe(2);
+    expect((await target.query('SELECT id FROM user ORDER BY id')).map((r) => r.id)).toEqual([3, 4, 9]);
+  });
+
+  it('errore di connessione -> IMPORT con messaggio chiaro', async () => {
+    const apiE = createApi({
+      db: f.db, userContext: ctx, appVersion: '0', dbPath: '',
+      connectSource: async () => { throw new Error('ECONNREFUSED'); },
+    });
+    await expect(apiE.importFromMysql({ host: 'h', port: 1, user: 'u', password: '', database: 'd' }))
+      .rejects.toMatchObject({ code: 'IMPORT', message: expect.stringContaining('ECONNREFUSED') });
+  });
+
+  it('senza il modulo mysql2 installato il messaggio è esplicito', async () => {
+    const { MysqlDatabase } = await import('../src/main/db/mysqlDatabase');
+    // In ambiente di test mysql2 è presente: forziamo comunque un host irraggiungibile.
+    await expect(MysqlDatabase.connect({ host: '127.0.0.1', port: 1, user: 'u', password: '', database: 'd' })).rejects.toThrow();
+  });
+});

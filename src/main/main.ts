@@ -1,0 +1,93 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createApi } from './api';
+import { readConfiguredUserId } from './config';
+import { SqliteDatabase } from './db/sqliteDatabase';
+import { runMigrations } from './db/migrate';
+import { SQLITE_MIGRATIONS } from './db/schema';
+import { DomainError } from './errors';
+import { ensureUserExists, FixedUserContext } from './userContext';
+
+/** Avvio: apre il DB, applica le migrazioni, registra l'API e crea la finestra. */
+async function bootstrap(): Promise<void> {
+  const userDataDir = app.getPath('userData');
+  const dbPath = process.env.MYBUDGETS_DB ?? join(userDataDir, 'mybudgets.sqlite');
+  mkdirSync(dirname(dbPath), { recursive: true });
+
+  const db = SqliteDatabase.open(dbPath);
+  await runMigrations(db, SQLITE_MIGRATIONS);
+
+  const userContext = new FixedUserContext(readConfiguredUserId(userDataDir));
+  await ensureUserExists(db, userContext.getCurrentUserId());
+
+  const api = createApi({ db, userContext, appVersion: app.getVersion(), dbPath });
+  const methods = api as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+
+  // Unico canale IPC per l'API: accetta solo i metodi dichiarati nel contratto.
+  ipcMain.handle('api', async (_event, method: string, args: unknown[]) => {
+    if (!Object.prototype.hasOwnProperty.call(methods, method)) {
+      return { ok: false, error: { code: 'INTERNAL', message: `Metodo sconosciuto: ${method}` } };
+    }
+    try {
+      return { ok: true, data: await methods[method](...(Array.isArray(args) ? args : [])) };
+    } catch (err) {
+      if (err instanceof DomainError) return { ok: false, error: { code: err.code, message: err.message } };
+      console.error(`Errore in ${method}:`, err);
+      return { ok: false, error: { code: 'INTERNAL', message: 'Errore interno dell\'applicazione' } };
+    }
+  });
+
+  // Finestre di dialogo per file (CSV): restano nel main perché l'UI non accede al file system.
+  ipcMain.handle('dialog:saveText', async (_e, suggestedName: string, content: string) => {
+    const res = await dialog.showSaveDialog({
+      defaultPath: suggestedName,
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (res.canceled || !res.filePath) return false;
+    // BOM UTF-8 iniziale: Excel riconosce così correttamente accenti e simboli.
+    writeFileSync(res.filePath, '\uFEFF' + content, 'utf8');
+    return true;
+  });
+  ipcMain.handle('dialog:openText', async () => {
+    const res = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    return readFileSync(res.filePaths[0], 'utf8');
+  });
+
+  app.on('window-all-closed', () => {
+    void db.close().finally(() => app.quit());
+  });
+
+  createWindow();
+}
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    title: 'MyBudgets',
+    webPreferences: {
+      preload: join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) void win.loadURL(devUrl);
+  else void win.loadFile(join(__dirname, '..', '..', 'renderer', 'index.html'));
+}
+
+app.whenReady().then(() => {
+  if (!process.env.VITE_DEV_SERVER_URL) Menu.setApplicationMenu(null);
+  return bootstrap();
+}).catch((err) => {
+  console.error('Avvio fallito:', err);
+  dialog.showErrorBox('MyBudgets', `Impossibile avviare l'applicazione:\n${(err as Error).message}`);
+  app.quit();
+});
