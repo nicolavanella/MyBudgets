@@ -1,8 +1,10 @@
 import { validatePasswordPair, validateRegistration } from '../../shared/authValidation';
-import type { AuthState, ClaimInput, LoginInput, PublicUser, RegisterInput } from '../../shared/types';
+import { validateEmail, validateFullname, validateUsername } from '../../shared/authValidation';
+import type { AuthState, ChangePasswordInput, ClaimInput, LoginInput, ProfileInput, PublicUser, RegisterInput } from '../../shared/types';
 import { nowSql, type Database } from '../db/database';
 import { DomainError, notFoundError, validationError } from '../errors';
 import type { SessionUserContext } from '../userContext';
+import { isAdmin } from './permissions';
 import { getDummyHash, hashPassword, hashToken, isHashFormat, newToken, verifyPassword } from './password';
 import type { SecretStore } from './secretStore';
 
@@ -106,7 +108,8 @@ export class AuthService {
       claimable: users
         .filter((u) => !isHashFormat(u.password))
         .map((u) => ({ id: u.id, username: u.username, fullname: u.fullname })),
-      rememberAvailable: this.secrets.isAvailable(),
+      rememberAvailable: await this.secrets.isAvailable(),
+      isAdmin: current ? await isAdmin(this.db, current.id) : false,
     };
   }
 
@@ -197,6 +200,71 @@ export class AuthService {
     this.session.clear();
   }
 
+  /** Modifica nome utente, nome completo ed email dell'utente connesso (con gli stessi controlli della registrazione). */
+  async updateProfile(input: ProfileInput): Promise<PublicUser> {
+    const id = this.session.getCurrentUserId();
+    const username = String(input.username ?? '').trim();
+    const fullname = String(input.fullname ?? '').trim();
+    const email = String(input.email ?? '').trim();
+
+    const checks: [ 'username' | 'fullname' | 'email', string | null ][] = [
+      ['username', validateUsername(username)], ['fullname', validateFullname(fullname)], ['email', validateEmail(email)],
+    ];
+    const failed = checks.find(([, message]) => message);
+    if (failed) throw validationError(failed[1] as string, failed[0]);
+
+    if (await this.db.queryOne('SELECT `id` FROM `user` WHERE lower(`username`) = lower(?) AND `id` != ?', [username, id])) {
+      throw validationError('Nome utente già in uso', 'username');
+    }
+    if (await this.db.queryOne('SELECT `id` FROM `user` WHERE lower(`email`) = lower(?) AND `id` != ?', [email, id])) {
+      throw validationError('Email già registrata', 'email');
+    }
+    await this.db.execute('UPDATE `user` SET `username` = ?, `fullname` = ?, `email` = ?, `modifiedAt` = ? WHERE `id` = ?', [
+      username, fullname, email, nowSql(this.now()), id,
+    ]);
+    return toPublic((await this.userById(id)) as UserRow);
+  }
+
+  /**
+   * Cambia la password dell'utente connesso. Richiede quella attuale (gli errori contano come
+   * tentativi falliti e vengono rallentati). Dopo il cambio le sessioni «Resta connesso» di
+   * questo utente vengono invalidate; la sessione corrente continua.
+   */
+  async changePassword(input: ChangePasswordInput): Promise<void> {
+    const id = this.session.getCurrentUserId();
+    const user = await this.userById(id);
+    if (!user) throw notFoundError('Utente non trovato');
+
+    const key = `pwd:${id}`;
+    this.throttle.check(key);
+    const current = String(input.currentPassword ?? '');
+    if (!isHashFormat(user.password) || !(await verifyPassword(current, user.password))) {
+      this.throttle.fail(key);
+      throw new DomainError('AUTH', 'La password attuale non è corretta');
+    }
+    this.throttle.success(key);
+
+    const next = String(input.newPassword ?? '');
+    const errors = validatePasswordPair(next, String(input.confirmPassword ?? ''), user.username);
+    if (errors.length > 0) throw validationError(errors[0].message, errors[0].field);
+    if (next === current) throw validationError('La nuova password deve essere diversa da quella attuale', 'password');
+
+    await this.db.execute('UPDATE `user` SET `password` = ?, `modifiedAt` = ? WHERE `id` = ?', [
+      await hashPassword(next), nowSql(this.now()), id,
+    ]);
+    await this.revokeRememberedSessions(id);
+  }
+
+  /** Invalida le sessioni «Resta connesso» di un utente (e il token salvato su questo computer se è suo). */
+  private async revokeRememberedSessions(userId: number): Promise<void> {
+    const token = await this.secrets.load();
+    if (token) {
+      const row = await this.db.queryOne<{ userID: number }>('SELECT `userID` FROM `auth_session` WHERE `tokenHash` = ?', [hashToken(token)]);
+      if (row && row.userID === userId) await this.secrets.clear();
+    }
+    await this.db.execute('DELETE FROM `auth_session` WHERE `userID` = ?', [userId]);
+  }
+
   /** Connette direttamente un utente (accesso automatico di sviluppo/test). */
   async loginAs(userId: number): Promise<void> {
     if (!(await this.userById(userId))) throw notFoundError('Utente non trovato');
@@ -205,7 +273,7 @@ export class AuthService {
 
   /** All'avvio: se c'è una sessione «Resta connesso» ancora valida, connette l'utente. */
   async restoreSession(): Promise<PublicUser | null> {
-    const token = this.secrets.load();
+    const token = await this.secrets.load();
     if (!token) return null;
     const row = await this.db.queryOne<{ id: number; userID: number; lastUsedAt: string }>(
       'SELECT `id`,`userID`,`lastUsedAt` FROM `auth_session` WHERE `tokenHash` = ?',
@@ -216,7 +284,7 @@ export class AuthService {
     const expired = this.now().getTime() - lastUsed > this.rememberDays * 86_400_000;
     if (!row || !user || expired || !isHashFormat(user.password)) {
       if (row) await this.db.execute('DELETE FROM `auth_session` WHERE `id` = ?', [row.id]);
-      this.secrets.clear();
+      await this.secrets.clear();
       return null;
     }
     await this.db.execute('UPDATE `auth_session` SET `lastUsedAt` = ? WHERE `id` = ?', [nowSql(this.now()), row.id]);
@@ -235,18 +303,18 @@ export class AuthService {
   }
 
   private async rememberCurrentUser(userId: number): Promise<void> {
-    if (!this.secrets.isAvailable()) return; // l'interfaccia disattiva già la casella in questo caso
+    if (!(await this.secrets.isAvailable())) return; // l'interfaccia disattiva già la casella in questo caso
     await this.forgetRemembered();
     const token = newToken();
     await this.db.execute('INSERT INTO `auth_session` (`userID`,`tokenHash`,`createdAt`,`lastUsedAt`) VALUES (?,?,?,?)', [
       userId, hashToken(token), nowSql(this.now()), nowSql(this.now()),
     ]);
-    this.secrets.save(token);
+    await this.secrets.save(token);
   }
 
   private async forgetRemembered(): Promise<void> {
-    const token = this.secrets.load();
+    const token = await this.secrets.load();
     if (token) await this.db.execute('DELETE FROM `auth_session` WHERE `tokenHash` = ?', [hashToken(token)]);
-    this.secrets.clear();
+    await this.secrets.clear();
   }
 }

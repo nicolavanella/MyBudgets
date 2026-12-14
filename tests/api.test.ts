@@ -2,7 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApi } from '../src/main/api';
+import { ADMIN_ONLY_METHODS, createApi } from '../src/main/api';
+import { BackupService } from '../src/main/services/backup';
+import { mkdirSync, mkdtempSync as mkTmp } from 'node:fs';
 import { readAutologinUserId } from '../src/main/config';
 import { runMigrations } from '../src/main/db/migrate';
 import { SQLITE_MIGRATIONS } from '../src/main/db/schema';
@@ -164,5 +166,72 @@ describe('importazione MySQL via API (F12)', () => {
     const { MysqlDatabase } = await import('../src/main/db/mysqlDatabase');
     // In ambiente di test mysql2 è presente: forziamo comunque un host irraggiungibile.
     await expect(MysqlDatabase.connect({ host: '127.0.0.1', port: 1, user: 'u', password: '', database: 'd' })).rejects.toThrow();
+  });
+});
+
+describe('funzioni riservate agli amministratori (F25)', () => {
+  const call = (a: unknown, name: string, ...args: unknown[]) => (a as Record<string, (...x: unknown[]) => Promise<unknown>>)[name](...args);
+  const ARGS: Record<string, unknown[]> = {
+    listDatabaseTables: [], exportDatabaseCsv: [['user']], inspectDatabaseCsv: [[]], importDatabaseCsv: [[], ['expense']],
+    importFromMysql: [{ host: 'h', port: 1, user: 'u', password: '', database: 'd' }],
+    getBackupSettings: [], saveBackupSettings: [{ folder: null, enabled: false }], runBackupNow: [],
+  };
+
+  async function setup() {
+    const folder = mkTmp(join(tmpdir(), 'api-backup-'));
+    const backup = new BackupService(f.db);
+    // utente 3 amministratore, utente 4 normale
+    await f.db.execute("UPDATE `user` SET `role` = 'admin' WHERE `id` = 3");
+    const as = createApi({ db: f.db, userContext: ctx, appVersion: '0', dbPath: '', backup, connectSource: async () => f.db, now });
+    return { as, folder };
+  }
+
+  it('l\'elenco dei metodi riservati è quello atteso', () => {
+    expect([...ADMIN_ONLY_METHODS].sort()).toEqual(Object.keys(ARGS).sort());
+  });
+
+  it('un utente normale riceve FORBIDDEN su OGNI metodo riservato; l\'amministratore no', async () => {
+    const { as, folder } = await setup();
+    current = f.otherUserId; // utente 4: normale
+    for (const name of ADMIN_ONLY_METHODS) {
+      await expect(call(as, name, ...ARGS[name]), name).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Funzione riservata agli amministratori' });
+    }
+    current = f.userId; // utente 3: amministratore
+    expect(await call(as, 'listDatabaseTables')).toHaveLength(17);
+    expect((await call(as, 'exportDatabaseCsv', ['account'])) as { files: unknown[] }).toMatchObject({ files: [expect.anything()] });
+    expect(await call(as, 'getBackupSettings')).toMatchObject({ folder: null, enabled: false });
+    await call(as, 'saveBackupSettings', { folder, enabled: true });
+    expect(await call(as, 'runBackupNow')).toMatchObject({ ok: true, trigger: 'manual' });
+  });
+
+  it('le esportazioni CSV delle proprie tabelle restano per tutti', async () => {
+    const { as } = await setup();
+    current = f.otherUserId;
+    expect((await as.exportEntityCsv('account')).count).toBe(1);
+    expect(await as.listEntities('account')).toHaveLength(1);
+  });
+
+  it('un utente normale non può leggere i dati di un altro nemmeno dalle esportazioni del database', async () => {
+    const { as } = await setup();
+    current = f.otherUserId;
+    await expect(as.exportDatabaseCsv(['user'])).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('senza alcun amministratore nel database le funzioni sono aperte a tutti', async () => {
+    const as = createApi({ db: f.db, userContext: ctx, appVersion: '0', dbPath: '', now }); // fixture: ruoli «user»
+    current = f.otherUserId;
+    expect(await as.listDatabaseTables()).toHaveLength(17);
+  });
+
+  it('senza servizio di backup i metodi lo dicono chiaramente', async () => {
+    const as = createApi({ db: f.db, userContext: ctx, appVersion: '0', dbPath: '', now });
+    await expect(as.getBackupSettings()).rejects.toThrow(/Backup non disponibile/);
+  });
+
+  it('impostazioni di backup passate dall\'API: cartella non valida rifiutata', async () => {
+    const { as, folder } = await setup();
+    await expect(as.saveBackupSettings({ folder: join(folder, 'manca'), enabled: true })).rejects.toMatchObject({ code: 'VALIDATION' });
+    mkdirSync(join(folder, 'ok'));
+    expect(await as.saveBackupSettings({ folder: join(folder, 'ok'), enabled: true })).toMatchObject({ enabled: true });
   });
 });

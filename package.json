@@ -1,6 +1,6 @@
 {
   "name": "mybudgets-electron",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "myBudgets - gestione del budget personale (app desktop Electron)",
   "main": "dist/main/main/main.js",

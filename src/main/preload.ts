@@ -24,4 +24,5 @@ contextBridge.exposeInMainWorld('mybudgets', {
     ipcRenderer.invoke('dialog:saveFiles', files),
   openFolder: (): Promise<{ dir: string; files: { name: string; content: string }[] } | null> =>
     ipcRenderer.invoke('dialog:openFolder'),
+  chooseFolder: (): Promise<string | null> => ipcRenderer.invoke('dialog:chooseFolder'),
 });

@@ -30,6 +30,12 @@ Dopo si entra con nome utente (o email) e password; «Resta connesso» ricorda l
 Se aggiorni da una versione precedente, i dati dell'utente 3 compaiono in «Account esistenti senza password»: imposta una password e restano tuoi.
 Ogni utente vede solo i propri dati; gruppi, categorie e valute sono condivisi. Il login non cifra il file del database.
 
+## Profilo, permessi e backup
+- **Profilo:** clicca il tuo nome utente in alto per modificare nome utente, nome completo ed email e per cambiare la password.
+- **Amministratori:** il primo account registrato (o un account esistente con ruolo `admin`) può usare le funzioni sull'intero database: backup, esporta/importa database, importa da MySQL. Se nel database non c'è alcun amministratore, sono aperte a tutti.
+- **Backup automatico** (Impostazioni → Backup automatico): scegli una cartella e attiva la casella; alla chiusura dell'app viene salvata una copia completa del database (`mybudgets-backup-AAAA-MM-GG_HHMMSS.sqlite`), massimo 10 copie (poi la più vecchia viene sostituita). I backup **non sono cifrati** e contengono i dati di tutti gli utenti: conservali in un posto sicuro (una cartella sincronizzata con il cloud è comoda, ma valuta la riservatezza).
+  Per ripristinare un backup: chiudi l'app e sostituisci il file `mybudgets.sqlite` (percorso in Impostazioni → Informazioni) con la copia, rinominandola.
+
 ## Dati di default
 Al primo avvio (e solo allora) vengono caricati valute, gruppi e categorie da `resources/defaults/*.csv` (stesso formato dell'importazione del database), senza toccare dati già presenti.
 

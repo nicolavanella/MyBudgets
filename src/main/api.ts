@@ -13,6 +13,8 @@ import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseT
 import { exportEntityCsv } from './services/entityCsvExport';
 import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
+import { assertAdmin } from './auth/permissions';
+import type { BackupService } from './services/backup';
 import { ensureUserExists, type UserContext } from './userContext';
 
 export interface ApiDependencies {
@@ -29,7 +31,16 @@ export interface ApiDependencies {
    * la sostituisce con la verifica della sessione.
    */
   afterImport?: () => Promise<void>;
+  /** Servizio di backup (assente nei test che non ne hanno bisogno). */
+  backup?: BackupService;
 }
+
+/** Metodi che riguardano l'intero database: riservati agli amministratori (vedi `auth/permissions.ts`). */
+export const ADMIN_ONLY_METHODS = [
+  'listDatabaseTables', 'exportDatabaseCsv', 'inspectDatabaseCsv', 'importDatabaseCsv', 'importFromMysql',
+  'getBackupSettings', 'saveBackupSettings', 'runBackupNow',
+] as const;
+const ADMIN_ONLY = new Set<string>(ADMIN_ONLY_METHODS);
 
 function assertPeriod(period: Period | undefined): Period {
   if (!period || !['month', 'year', 'all'].includes(period.filter)) {
@@ -60,6 +71,10 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const reports = new ReportRepository(db);
   const wealth = new WealthRepository(db);
   const lookups = new LookupRepository(db);
+  const needBackup = () => {
+    if (!deps.backup) throw validationError('Backup non disponibile');
+    return deps.backup;
+  };
 
   const api: ApiContract = {
     async appInfo(): Promise<AppInfo> {
@@ -101,6 +116,10 @@ export function createApi(deps: ApiDependencies): ApiContract {
       return result;
     },
 
+    getBackupSettings: async () => needBackup().getSettings(),
+    saveBackupSettings: async (input) => needBackup().saveSettings(input),
+    runBackupNow: async () => needBackup().runBackup('manual'),
+
     async importFromMysql(config) {
       const connect = deps.connectSource ?? ((c) => MysqlDatabase.connect(c));
       let source: Database;
@@ -128,7 +147,8 @@ export function createApi(deps: ApiDependencies): ApiContract {
     Object.entries(api).map(([name, fn]) => [
       name,
       async (...args: unknown[]) => {
-        uid();
+        const userId = uid();
+        if (ADMIN_ONLY.has(name)) await assertAdmin(db, userId);
         return (fn as (...a: unknown[]) => Promise<unknown>)(...args);
       },
     ]),
@@ -143,5 +163,7 @@ export function createAuthApi(auth: AuthService): AuthApiContract {
     login: (input) => auth.login(input),
     claimAccount: (input) => auth.claimAccount(input),
     logout: () => auth.logout(),
+    updateProfile: (input) => auth.updateProfile(input),
+    changePassword: (input) => auth.changePassword(input),
   };
 }

@@ -169,6 +169,8 @@ export interface AuthState {
   claimable: { id: number; username: string; fullname: string }[];
   /** True se il sistema operativo permette di cifrare la sessione per «Resta connesso». */
   rememberAvailable: boolean;
+  /** True se l'utente connesso può usare le funzioni sull'intero database (vedi `permissions.ts`). */
+  isAdmin: boolean;
 }
 
 export interface RegisterInput {
@@ -191,4 +193,43 @@ export interface ClaimInput {
   password: string;
   confirmPassword: string;
   remember?: boolean;
+}
+
+export interface ProfileInput {
+  username: string;
+  fullname: string;
+  email: string;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export interface BackupInfo {
+  name: string;
+  size: number;
+  /** Data e ora di creazione ('AAAA-MM-GG HH:MM:SS', ora locale), ricavata dal nome del file. */
+  createdAt: string;
+}
+
+export interface BackupLastRun {
+  /** Quando è stato eseguito ('AAAA-MM-GG HH:MM:SS' UTC). */
+  at: string;
+  ok: boolean;
+  /** File creato (se riuscito) oppure descrizione dell'errore. */
+  message: string;
+  /** Come è partito: all'uscita dall'app oppure su richiesta. */
+  trigger: 'quit' | 'manual';
+}
+
+export interface BackupSettings {
+  folder: string | null;
+  enabled: boolean;
+  /** Numero massimo di backup conservati. */
+  maxBackups: number;
+  last: BackupLastRun | null;
+  /** Backup presenti nella cartella, dal più recente. */
+  backups: BackupInfo[];
 }

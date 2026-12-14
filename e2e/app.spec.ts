@@ -1,5 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import BetterSqlite3 from 'better-sqlite3';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runMigrations } from '../src/main/db/migrate';
@@ -393,6 +394,8 @@ test.describe('ordinamento per colonna (F16)', () => {
 
   test('clic sul titolo: crescente, decrescente, poi ordine originale', async () => {
     await nav('Spese');
+    // Si attende che la tabella sia caricata (una riga nota) prima di leggere l'ordine di partenza.
+    await expect(page.getByTestId('manager-expense').getByText('Voce 12', { exact: true })).toBeVisible();
     const initial = await names();
     const th = page.getByTestId('manager-expense').getByTestId('sort-amount');
     await expect(th).toHaveAttribute('aria-sort', 'none');
@@ -415,6 +418,7 @@ test.describe('ordinamento per colonna (F16)', () => {
   test('ordina anche per testo (da tastiera) e passando da una colonna all\'altra', async () => {
     await nav('Spese');
     const manager = page.getByTestId('manager-expense');
+    await expect(manager.getByText('Voce 12', { exact: true })).toBeVisible(); // dati caricati
     const nameTh = manager.getByTestId('sort-name');
     await nameTh.focus();
     await page.keyboard.press('Enter');
@@ -746,6 +750,99 @@ test.describe('accesso, registrazione e separazione dei dati', () => {
     ({ instance: inst, win } = await launchApp(dir));
     await expect(win.getByTestId('auth-page')).toBeVisible(); // dopo l'uscita non si ricorda più
   });
+
+  test('un utente normale non vede né può usare le funzioni sull\'intero database', async () => {
+    await win.getByTestId('login-identifier').fill('luigi');
+    await win.getByTestId('login-password').fill('Segreta123');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('luigi');
+    await win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
+    await expect(win.getByTestId('admin-only-note')).toBeVisible();
+    for (const id of ['backup-card', 'db-export', 'db-import']) await expect(win.getByTestId(id)).toHaveCount(0);
+
+    // anche chiamando direttamente l'API il processo principale rifiuta
+    for (const [method, args] of [['listDatabaseTables', []], ['exportDatabaseCsv', [['user']]], ['getBackupSettings', []], ['runBackupNow', []]] as const) {
+      const message = await win.evaluate(
+        async ([m, a]) => window.mybudgets.invoke(m as string, a as unknown[]).then(() => 'ACCETTATA', (e: Error) => e.message),
+        [method, args],
+      );
+      expect(message, method).toBe('Funzione riservata agli amministratori');
+    }
+    // le esportazioni dei propri dati restano disponibili
+    const own = await callOn<{ count: number }>(win, 'exportEntityCsv', 'expense');
+    expect(own.count).toBe(0);
+    await win.getByTestId('logout-button').click();
+  });
+
+  test('profilo: il nome utente nell\'intestazione apre la pagina con i dati attuali', async () => {
+    await win.getByTestId('login-identifier').fill('mario');
+    await win.getByTestId('login-password').fill('Segreta123');
+    await win.getByTestId('login-submit').click();
+    await win.getByTestId('current-user').click();
+    await expect(win.getByTestId('profile-card')).toBeVisible();
+    await expect(win.getByTestId('password-card')).toBeVisible();
+    await expect(win.getByTestId('profile-username')).toHaveValue('mario');
+    await expect(win.getByTestId('profile-fullname')).toHaveValue('Mario Rossi');
+    await expect(win.getByTestId('profile-email')).toHaveValue('mario@esempio.it');
+    await expect(win.getByTestId('profile-role')).toHaveText('Amministratore');
+    await expect(win.getByTestId('profile-save')).toBeDisabled(); // nulla da salvare
+  });
+
+  test('profilo: validazione, duplicati e salvataggio che aggiorna l\'intestazione', async () => {
+    await win.getByTestId('profile-username').fill('ab');
+    await win.getByTestId('profile-save').click();
+    await expect(win.getByTestId('profile-card')).toContainText('Il nome utente deve avere da 3 a 50 caratteri');
+
+    await win.getByTestId('profile-username').fill('luigi'); // già usato da un altro utente
+    await win.getByTestId('profile-save').click();
+    await expect(win.getByTestId('profile-card')).toContainText('Nome utente già in uso');
+
+    await win.getByTestId('profile-username').fill('mario.r');
+    await win.getByTestId('profile-fullname').fill('Mario Rossi Jr');
+    await win.getByTestId('profile-email').fill('altro@esempio.it'); // email di un altro utente (Luigi)
+    await win.getByTestId('profile-save').click();
+    await expect(win.getByTestId('profile-card')).toContainText('Email già registrata');
+
+    await win.getByTestId('profile-email').fill('mr@esempio.it');
+    await win.getByTestId('profile-save').click();
+    await expect(win.getByTestId('profile-info')).toHaveText('Dati salvati.');
+    await expect(win.getByTestId('current-user')).toContainText('mario.r'); // intestazione aggiornata
+    await expect(win.getByTestId('profile-save')).toBeDisabled();
+  });
+
+  test('cambio password: controlli, poi il nuovo accesso funziona e il vecchio no', async () => {
+    await win.getByTestId('pw-save').isDisabled(); // nulla compilato
+    await win.getByTestId('pw-current').fill('Sbagliata1');
+    await win.getByTestId('pw-new').fill('Nuovissima456');
+    await win.getByTestId('pw-confirm').fill('Nuovissima456');
+    await win.getByTestId('pw-save').click();
+    await expect(win.getByTestId('password-card')).toContainText('La password attuale non è corretta');
+
+    await win.getByTestId('pw-current').fill('Segreta123');
+    await win.getByTestId('pw-new').fill('corta');
+    await win.getByTestId('pw-confirm').fill('corta');
+    await win.getByTestId('pw-save').click();
+    await expect(win.getByTestId('password-card')).toContainText('almeno 8 caratteri');
+
+    await win.getByTestId('pw-new').fill('Nuovissima456');
+    await win.getByTestId('pw-confirm').fill('Diversa4567');
+    await win.getByTestId('pw-save').click();
+    await expect(win.getByTestId('password-card')).toContainText('non coincidono');
+
+    await win.getByTestId('pw-confirm').fill('Nuovissima456');
+    await win.getByTestId('pw-save').click();
+    await expect(win.getByTestId('pw-info')).toContainText('Password cambiata');
+    await expect(win.getByTestId('pw-current')).toHaveValue(''); // campi svuotati
+
+    await win.getByTestId('logout-button').click();
+    await win.getByTestId('login-identifier').fill('mario.r');
+    await win.getByTestId('login-password').fill('Segreta123');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('auth-error')).toHaveText('Nome utente o password non corretti');
+    await win.getByTestId('login-password').fill('Nuovissima456');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('mario.r');
+  });
 });
 
 test.describe('account esistenti senza password (database di una versione precedente)', () => {
@@ -804,5 +901,125 @@ test.describe('account esistenti senza password (database di una versione preced
   test('i dati di default non si sovrappongono a categorie già presenti', async () => {
     const l = await callOn<{ categoryGroups: { name: string }[] }>(win, 'getLookups');
     expect(l.categoryGroups.map((g) => g.name)).toEqual(['Storico']);
+  });
+});
+
+
+// ───────────────────────── Backup automatico (F23) ─────────────────────────
+
+test.describe('backup automatico', () => {
+  test.describe.configure({ mode: 'serial' });
+  let dir: string;
+  let backupDir: string;
+  let inst: ElectronApplication;
+  let win: Page;
+  const backups = () => readdirSync(backupDir).filter((n) => /^mybudgets-backup-.*\.sqlite$/.test(n)).sort();
+  const open = (name: string) => new BetterSqlite3(join(backupDir, name), { readonly: true });
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'mybudgets-bk-'));
+    backupDir = join(dir, 'miei-backup');
+    mkdirSync(backupDir);
+    ({ instance: inst, win } = await launchApp(dir, { autologin: true }));
+  });
+  test.afterAll(async () => {
+    await inst.close().catch(() => undefined);
+  });
+
+  const gotoSettings = () => win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
+
+  test('di partenza: nessuna cartella, casella e pulsante disattivati', async () => {
+    await gotoSettings();
+    await expect(win.getByTestId('backup-card')).toBeVisible();
+    await expect(win.getByTestId('backup-folder')).toContainText('Nessuna cartella impostata');
+    await expect(win.getByTestId('backup-enabled')).toBeDisabled();
+    await expect(win.getByTestId('backup-run')).toBeDisabled();
+  });
+
+  test('si sceglie la cartella e si attiva il backup automatico (le impostazioni restano salvate)', async () => {
+    await stubOpenDialog(inst, [backupDir]);
+    await win.getByTestId('backup-choose').click();
+    await expect(win.getByTestId('backup-folder')).toContainText(backupDir);
+    await expect(win.getByTestId('backup-enabled')).toBeEnabled();
+    await expect(win.getByTestId('backup-enabled')).not.toBeChecked();
+    await win.getByTestId('backup-enabled').check();
+    await expect(win.getByTestId('backup-enabled')).toBeChecked();
+    const s = await callOn<{ folder: string; enabled: boolean }>(win, 'getBackupSettings');
+    expect(s).toMatchObject({ folder: backupDir, enabled: true });
+  });
+
+  test('«Esegui backup adesso» crea una copia valida e la mostra nell\'elenco', async () => {
+    await win.getByTestId('backup-run').click();
+    await expect(win.getByTestId('backup-message')).toContainText('Backup creato: mybudgets-backup-');
+    await expect(win.getByTestId('backup-last')).toContainText('manuale');
+    await expect(win.getByTestId('backup-last')).toContainText('riuscito');
+    await expect(win.getByTestId('backup-list').locator('tbody tr')).toHaveCount(1);
+    expect(backups()).toHaveLength(1);
+    expect(readdirSync(backupDir)).toHaveLength(1); // nessun file accessorio
+    const copy = open(backups()[0]);
+    expect((copy.prepare('SELECT username FROM user').get() as { username: string }).username).toBe('utente3');
+    expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+    copy.close();
+  });
+
+  test('alla chiusura dell\'app con il backup attivo si crea una nuova copia con i dati aggiornati', async () => {
+    await callOn(win, 'createEntity', 'account', { name: 'Conto per il backup', currency: 'EUR', start_amount: 10 });
+    await new Promise((r) => setTimeout(r, 1100)); // nome file diverso (secondi)
+    await inst.close(); // chiusura normale: before-quit esegue il backup
+    expect(backups()).toHaveLength(2);
+    const newest = open(backups()[1]);
+    expect(newest.prepare("SELECT name FROM account").all()).toEqual([{ name: 'Conto per il backup' }]);
+    newest.close();
+    const oldest = open(backups()[0]);
+    expect(oldest.prepare('SELECT name FROM account').all()).toEqual([]); // la prima copia è precedente al dato
+    oldest.close();
+
+    ({ instance: inst, win } = await launchApp(dir, { autologin: true })); // riapre: lo stato dell'ultimo backup è visibile
+    await gotoSettings();
+    await expect(win.getByTestId('backup-last')).toContainText('alla chiusura');
+    await expect(win.getByTestId('backup-list').locator('tbody tr')).toHaveCount(2);
+    await expect(win.getByTestId('backup-enabled')).toBeChecked();
+  });
+
+  test('con il backup disattivato la chiusura non crea copie', async () => {
+    await win.getByTestId('backup-enabled').uncheck();
+    await expect.poll(async () => (await callOn<{ enabled: boolean }>(win, 'getBackupSettings')).enabled).toBe(false);
+    await inst.close();
+    expect(backups()).toHaveLength(2);
+    ({ instance: inst, win } = await launchApp(dir, { autologin: true }));
+  });
+
+  test('rotazione: al massimo 10 copie, le più vecchie sostituite, altri file intatti', async () => {
+    for (let n = 1; n <= 10; n++) writeFileSync(join(backupDir, `mybudgets-backup-2025-01-${String(n).padStart(2, '0')}_120000.sqlite`), 'vecchia');
+    writeFileSync(join(backupDir, 'note-personali.txt'), 'non toccare');
+    await gotoSettings();
+    await win.getByTestId('backup-enabled').check();
+    await expect.poll(async () => (await callOn<{ enabled: boolean }>(win, 'getBackupSettings')).enabled).toBe(true);
+    await inst.close();
+
+    const left = backups();
+    expect(left).toHaveLength(10);
+    expect(left).not.toContain('mybudgets-backup-2025-01-01_120000.sqlite'); // le più vecchie sono state eliminate
+    expect(left).not.toContain('mybudgets-backup-2025-01-03_120000.sqlite');
+    expect(left.filter((n) => n.startsWith('mybudgets-backup-2026'))).toHaveLength(3); // le tre copie reali, tutte conservate
+    expect(readFileSync(join(backupDir, 'note-personali.txt'), 'utf8')).toBe('non toccare');
+    ({ instance: inst, win } = await launchApp(dir, { autologin: true }));
+  });
+
+  test('cartella sparita: la chiusura non si blocca e l\'errore si vede alla riapertura', async () => {
+    rmSync(backupDir, { recursive: true, force: true });
+    await inst.close(); // deve terminare comunque
+    ({ instance: inst, win } = await launchApp(dir, { autologin: true }));
+    await gotoSettings();
+    await expect(win.getByTestId('backup-last')).toContainText('NON riuscito');
+    await expect(win.getByTestId('backup-last')).toContainText('non esiste o non è scrivibile');
+    // «Esegui backup adesso» mostra l'errore invece di fallire in silenzio
+    await win.getByTestId('backup-run').click();
+    await expect(win.getByTestId('backup-message')).toContainText('non esiste o non è scrivibile');
+    // ricreando la cartella tutto riparte
+    mkdirSync(backupDir);
+    await win.getByTestId('backup-run').click();
+    await expect(win.getByTestId('backup-last')).toContainText('riuscito');
+    expect(backups()).toHaveLength(1);
   });
 });

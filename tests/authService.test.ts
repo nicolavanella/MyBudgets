@@ -181,13 +181,13 @@ describe('«Resta connesso» (F20)', () => {
 
   it('senza la casella non si ricorda nulla', async () => {
     await auth.login({ identifier: 'mario', password: 'Segreta123' });
-    expect(secrets.load()).toBeNull();
+    expect(await secrets.load()).toBeNull();
     expect(await build().restoreSession()).toBeNull();
   });
 
   it('con la casella il riavvio ripristina la sessione; il token non è nel database', async () => {
     await auth.login({ identifier: 'mario', password: 'Segreta123', remember: true });
-    const token = secrets.load()!;
+    const token = (await secrets.load())!;
     expect(token).toBeTruthy();
     const rows = await db.query<{ tokenHash: string }>('SELECT tokenHash FROM auth_session');
     expect(rows).toHaveLength(1);
@@ -208,7 +208,7 @@ describe('«Resta connesso» (F20)', () => {
     expect(await late.restoreSession()).toBeNull();
     expect(session2.getUserIdOrNull()).toBeNull();
     expect(await db.query('SELECT * FROM auth_session')).toHaveLength(0);
-    expect(secrets.load()).toBeNull();
+    expect(await secrets.load()).toBeNull();
   });
 
   it('l\'uso rinnova la scadenza', async () => {
@@ -223,7 +223,7 @@ describe('«Resta connesso» (F20)', () => {
   it('il logout cancella sessione e token', async () => {
     await auth.login({ identifier: 'mario', password: 'Segreta123', remember: true });
     await auth.logout();
-    expect(secrets.load()).toBeNull();
+    expect(await secrets.load()).toBeNull();
     expect(await db.query('SELECT * FROM auth_session')).toHaveLength(0);
     expect(await build().restoreSession()).toBeNull();
   });
@@ -236,9 +236,9 @@ describe('«Resta connesso» (F20)', () => {
   });
 
   it('un token sconosciuto o un utente eliminato non ripristinano nulla', async () => {
-    secrets.save('token-inventato');
+    await secrets.save('token-inventato');
     expect(await build().restoreSession()).toBeNull();
-    expect(secrets.load()).toBeNull();
+    expect(await secrets.load()).toBeNull();
   });
 
   it('con cifratura non disponibile «Resta connesso» è disattivato e ignorato', async () => {
@@ -257,7 +257,7 @@ describe('«Resta connesso» (F20)', () => {
     await db.execute('DELETE FROM user');
     await auth.revalidateSession();
     expect(session.getUserIdOrNull()).toBeNull();
-    expect(secrets.load()).toBeNull();
+    expect(await secrets.load()).toBeNull();
     expect((await auth.getState()).authenticated).toBe(false);
   });
 
@@ -266,5 +266,127 @@ describe('«Resta connesso» (F20)', () => {
     const id = (await db.queryOne<{ id: number }>('SELECT id FROM user'))!.id;
     await auth.loginAs(id);
     expect(session.getCurrentUserId()).toBe(id);
+  });
+});
+
+
+describe('profilo utente (F24)', () => {
+  beforeEach(async () => {
+    await auth.register(NEW_USER); // mario, connesso
+  });
+
+  it('modifica nome utente, nome completo ed email (con spazi tolti) e restituisce l\'utente aggiornato', async () => {
+    const u = await auth.updateProfile({ username: ' mario.rossi ', fullname: ' Mario Rossi Jr ', email: ' mr@esempio.it ' });
+    expect(u).toMatchObject({ username: 'mario.rossi', fullname: 'Mario Rossi Jr', email: 'mr@esempio.it', role: 'admin' });
+    expect(u).not.toHaveProperty('password');
+    expect((await auth.getState()).user).toMatchObject({ username: 'mario.rossi' });
+  });
+
+  it('dopo il cambio si accede con il nuovo nome utente o con la nuova email, non più con i vecchi', async () => {
+    await auth.updateProfile({ username: 'mrossi', fullname: 'Mario Rossi', email: 'nuova@esempio.it' });
+    await auth.logout();
+    await expect(auth.login({ identifier: 'mario', password: 'Segreta123' })).rejects.toMatchObject({ code: 'AUTH' });
+    await expect(auth.login({ identifier: 'mario@esempio.it', password: 'Segreta123' })).rejects.toMatchObject({ code: 'AUTH' });
+    expect((await auth.login({ identifier: 'mrossi', password: 'Segreta123' })).username).toBe('mrossi');
+    await auth.logout();
+    expect((await auth.login({ identifier: 'NUOVA@esempio.it', password: 'Segreta123' })).username).toBe('mrossi');
+  });
+
+  it('può cambiare solo le maiuscole del proprio nome utente o tenere la propria email', async () => {
+    const u = await auth.updateProfile({ username: 'MARIO', fullname: 'Mario Rossi', email: 'MARIO@esempio.it' });
+    expect(u).toMatchObject({ username: 'MARIO', email: 'MARIO@esempio.it' });
+  });
+
+  it('rifiuta nome utente o email già usati da ALTRI utenti (senza distinguere maiuscole)', async () => {
+    await auth.logout();
+    await auth.register({ ...NEW_USER, username: 'luigi', email: 'luigi@esempio.it' });
+    await expect(auth.updateProfile({ username: 'MARIO', fullname: 'Luigi', email: 'luigi@esempio.it' })).rejects.toMatchObject({ field: 'username', message: 'Nome utente già in uso' });
+    await expect(auth.updateProfile({ username: 'luigi', fullname: 'Luigi', email: 'Mario@Esempio.it' })).rejects.toMatchObject({ field: 'email', message: 'Email già registrata' });
+    expect((await auth.getState()).user!.username).toBe('luigi'); // invariato
+  });
+
+  it('applica le stesse validazioni della registrazione, indicando il campo', async () => {
+    await expect(auth.updateProfile({ username: 'a', fullname: 'Mario', email: 'm@e.it' })).rejects.toMatchObject({ code: 'VALIDATION', field: 'username' });
+    await expect(auth.updateProfile({ username: 'mario', fullname: ' ', email: 'm@e.it' })).rejects.toMatchObject({ field: 'fullname' });
+    await expect(auth.updateProfile({ username: 'mario', fullname: 'Mario', email: 'boh' })).rejects.toMatchObject({ field: 'email' });
+  });
+
+  it('richiede di essere connessi', async () => {
+    await auth.logout();
+    await expect(auth.updateProfile({ username: 'mario', fullname: 'Mario', email: 'm@e.it' })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(auth.changePassword({ currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+  });
+});
+
+describe('cambio password (F24)', () => {
+  const change = (current: string, next: string, confirm = next) => auth.changePassword({ currentPassword: current, newPassword: next, confirmPassword: confirm });
+  beforeEach(async () => {
+    await auth.register(NEW_USER);
+  });
+
+  it('con la password attuale giusta cambia la password: la vecchia non vale più, la nuova sì', async () => {
+    await change('Segreta123', 'Nuovissima456');
+    expect(session.getUserIdOrNull()).not.toBeNull(); // la sessione corrente continua
+    await auth.logout();
+    await expect(auth.login({ identifier: 'mario', password: 'Segreta123' })).rejects.toMatchObject({ code: 'AUTH' });
+    expect((await auth.login({ identifier: 'mario', password: 'Nuovissima456' })).username).toBe('mario');
+    const row = await db.queryOne<{ password: string }>('SELECT password FROM user WHERE username = ?', ['mario']);
+    expect(isHashFormat(row!.password)).toBe(true);
+  });
+
+  it('password attuale sbagliata: rifiutata, nulla cambia', async () => {
+    await expect(change('Sbagliata1', 'Nuovissima456')).rejects.toMatchObject({ code: 'AUTH', message: 'La password attuale non è corretta' });
+    await auth.logout();
+    expect((await auth.login({ identifier: 'mario', password: 'Segreta123' })).username).toBe('mario');
+  });
+
+  it('i tentativi con la password attuale sbagliata vengono rallentati come al login', async () => {
+    for (let i = 0; i < 5; i++) await change('Sbagliata1', 'Nuovissima456').catch(() => undefined);
+    await expect(change('Segreta123', 'Nuovissima456')).rejects.toThrow(/Riprova tra 30 secondi/);
+    clock += 31_000;
+    await expect(change('Segreta123', 'Nuovissima456')).resolves.toBeUndefined();
+  });
+
+  it('valida la nuova password: regole, conferma, diversa dall\'attuale e dal nome utente', async () => {
+    await expect(change('Segreta123', 'corta1')).rejects.toMatchObject({ field: 'password', message: expect.stringContaining('almeno 8') });
+    await expect(change('Segreta123', 'soloLettere')).rejects.toMatchObject({ field: 'password' });
+    await expect(change('Segreta123', 'Nuovissima456', 'Diversa4567')).rejects.toMatchObject({ field: 'confirmPassword' });
+    await expect(change('Segreta123', 'Segreta123')).rejects.toMatchObject({ field: 'password', message: expect.stringContaining('diversa') });
+    await expect(change('Segreta123', 'mario')).rejects.toMatchObject({ field: 'password' });
+  });
+
+  it('invalida le sessioni «Resta connesso» dell\'utente (e il token su questo computer), non quelle degli altri', async () => {
+    await auth.logout();
+    await auth.login({ identifier: 'mario', password: 'Segreta123', remember: true });
+    await db.execute("INSERT INTO `user` (`id`,`username`,`fullname`,`email`,`password`,`role`) VALUES (50,'altro','Altro','a@e.it','x','user')");
+    await db.execute("INSERT INTO `auth_session` (`userID`,`tokenHash`) VALUES (50, 'hash-di-un-altro')");
+    expect(await secrets.load()).toBeTruthy();
+
+    await change('Segreta123', 'Nuovissima456');
+    expect(await secrets.load()).toBeNull();
+    expect(await db.query('SELECT userID FROM auth_session')).toEqual([{ userID: 50 }]); // solo quella di un altro utente resta
+    expect(await build().restoreSession()).toBeNull();
+    expect(session.getUserIdOrNull()).not.toBeNull(); // la sessione in corso continua
+  });
+
+  it('non tocca il token salvato se appartiene a un altro utente', async () => {
+    await db.execute("INSERT INTO `user` (`id`,`username`,`fullname`,`email`,`password`,`role`) VALUES (50,'altro','Altro','a@e.it','x','user')");
+    // token ricordato per l'utente 50 (altro utente) sullo stesso computer
+    const { hashToken } = await import('../src/main/auth/password');
+    await db.execute("INSERT INTO `auth_session` (`userID`,`tokenHash`) VALUES (50, ?)", [hashToken('token-altro')]);
+    await secrets.save('token-altro');
+    await change('Segreta123', 'Nuovissima456');
+    expect(await secrets.load()).toBe('token-altro');
+  });
+});
+
+describe('amministratore nello stato di accesso (F25)', () => {
+  it('il primo account è amministratore, i successivi no', async () => {
+    expect((await auth.getState()).isAdmin).toBe(false); // nessuno connesso
+    await auth.register(NEW_USER);
+    expect((await auth.getState()).isAdmin).toBe(true);
+    await auth.logout();
+    await auth.register({ ...NEW_USER, username: 'luigi', email: 'luigi@esempio.it' });
+    expect((await auth.getState()).isAdmin).toBe(false);
   });
 });

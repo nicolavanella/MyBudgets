@@ -1,7 +1,7 @@
 # SPEC — myBudgets (versione Electron)
 
-**Versione specifiche:** 0.6 — allineata al rilascio 0.4.0 dell'app
-**Data:** 2026-11-10
+**Versione specifiche:** 0.7 — allineata al rilascio 0.5.0 dell'app
+**Data:** 2026-11-11
 
 ## 1. Obiettivo
 Replicare in un'app desktop Electron le funzionalità dell'app PHP (myBudgets-PHP),
@@ -9,6 +9,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 
 - **Fase 1 (rilascio 0.1.0, completata):** parità funzionale (escluso ETF) + CRUD completo.
 - **Rilascio 0.2.0:** leggibilità delle tabelle, tema chiaro/scuro, esportazione CSV delle entità.
+- **Rilascio 0.5.0:** profilo utente e cambio password, backup automatico alla chiusura, funzioni sull'intero database riservate agli amministratori, API non deprecate di Electron per «Resta connesso».
 - **Rilascio 0.4.0:** accesso e registrazione utenti, dati di default al primo avvio, build e installer per Windows (NSIS), macOS e Linux.
 - **Rilascio 0.3.0:** categorie per tipo nei form, ordinamento per colonna, CSV delle spese nella pagina Spese, esportazione/importazione del database in CSV.
 - **Fase 2 (futura):** sezione ETF, login, nuove funzioni.
@@ -39,14 +40,18 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F18 | Database in CSV | — (nuovo, 0.3.0) | In Impostazioni: **Esporta** (scelta delle tabelle, tutte di default → un `<tabella>.csv` per tabella in una cartella, colonne grezze con gli id, UTF-8 con BOM) e **Importa** (scelta cartella → elenco dei file riconosciuti con controllo di intestazioni e valori → sostituzione del contenuto delle tabelle selezionate, tutto o niente). Campo vuoto = NULL. Si può importare un CSV senza la colonna `type` dei gruppi (viene dedotta) | ✅ |
 | F19 | Campo «Detraibile» allineato | — (0.3.0) | La casella è allineata a sinistra con gli altri campi, con l'etichetta a destra e centrata sulla riga | ✅ |
 
-| F20 | Accesso e registrazione | — (nuovo, 0.4.0) | Pagina di accesso (nome utente o email + password, «Resta connesso» facoltativo) e di registrazione (nome utente, nome completo, email, password con conferma), con validazione immediata e messaggi in italiano. Logout dall'intestazione. Password con `scrypt` (Node, nessuna dipendenza); errore di accesso generico; rallentamento dopo 5 errori di fila (30 s, raddoppia, max 15 min). **Ogni** chiamata ai dati è rifiutata dal processo principale (`UNAUTHENTICATED`) senza utente connesso, comprese le finestre di file. Primo account su database senza password utilizzabili = amministratore, i successivi utenti normali. **Account esistenti** (utente 3 di versioni precedenti o importati da MySQL) con password vuota o in formato non riconosciuto compaiono in «Account esistenti senza password»: si imposta una password e i dati restano loro. «Resta connesso»: token casuale cifrato con la protezione del sistema operativo (Electron `safeStorage`), valido 30 giorni dall'ultimo uso, un solo token per computer; disattivato se il sistema non offre cifratura. Dopo un'importazione che elimina l'utente connesso si torna all'accesso | ✅ |
+| F20 | Accesso e registrazione | — (nuovo, 0.4.0) | Pagina di accesso (nome utente o email + password, «Resta connesso» facoltativo) e di registrazione (nome utente, nome completo, email, password con conferma), con validazione immediata e messaggi in italiano. Logout dall'intestazione. Password con `scrypt` (Node, nessuna dipendenza); «Resta connesso» usa le API asincrone non deprecate di Electron (`safeStorage.isAsyncEncryptionAvailable`, `encryptStringAsync`, `decryptStringAsync`, con ricifratura se richiesta dal sistema); errore di accesso generico; rallentamento dopo 5 errori di fila (30 s, raddoppia, max 15 min). **Ogni** chiamata ai dati è rifiutata dal processo principale (`UNAUTHENTICATED`) senza utente connesso, comprese le finestre di file. Primo account su database senza password utilizzabili = amministratore, i successivi utenti normali. **Account esistenti** (utente 3 di versioni precedenti o importati da MySQL) con password vuota o in formato non riconosciuto compaiono in «Account esistenti senza password»: si imposta una password e i dati restano loro. «Resta connesso»: token casuale cifrato con la protezione del sistema operativo (Electron `safeStorage`), valido 30 giorni dall'ultimo uso, un solo token per computer; disattivato se il sistema non offre cifratura. Dopo un'importazione che elimina l'utente connesso si torna all'accesso | ✅ |
 | F21 | Dati di default al primo avvio | — (nuovo, 0.4.0) | Valute (4, con tassi), gruppi (4) e categorie (29) dai CSV in `resources/defaults`, con gli id del file e il tipo dei gruppi dedotto. Caricati **una sola volta** (marcatore in `app_settings`): gruppi e categorie solo se entrambe le tabelle sono vuote; valute mancanti aggiunte e valute non modificate (senza tasso, cioè il seme della migrazione 2) aggiornate con i dati del file; nulla di ciò che l'utente ha cambiato viene toccato; cancellando dati i default non tornano. Tabelle condivise: valgono per tutti gli utenti | ✅ |
 | F22 | Build e installer | — (nuovo, 0.4.0) | `electron-builder` (solo sviluppo): **Windows** installer NSIS guidato (x64, per utente senza permessi di amministratore, scelta cartella, collegamenti, disinstallatore, dati utente conservati), **macOS** `.dmg` (x64 e arm64), **Linux** `AppImage` e `.deb` (x64). Comandi `npm run dist:win|dist:mac|dist:linux|dist|pack`; flusso GitHub Actions su tre sistemi che pubblica gli installer come artefatti e, su tag `v*`, in una Release. Icona provvisoria in `build/icon.png`. Pacchetti non firmati (vedi §7) | ✅ |
+
+| F23 | Backup automatico | — (nuovo, 0.5.0) | In Impostazioni (solo amministratori): scelta della **cartella di backup** (selettore di cartelle), casella «Backup automatico alla chiusura dell'app» (attivabile solo con la cartella impostata), pulsante «Esegui backup adesso», stato dell'ultimo backup (data, origine «alla chiusura»/«manuale», esito o errore) ed elenco dei backup. Alla chiusura normale dell'app, se attivo, si salva una copia **completa e coerente** del database (tutti gli utenti, API di backup di SQLite) come `mybudgets-backup-AAAA-MM-GG_HHMMSS.sqlite`; la copia viene scritta come file temporaneo, resa autonoma (non WAL, quindi un solo file), verificata con `integrity_check` e solo poi rinominata. **Massimo 10 backup**: oltre, il più vecchio viene eliminato; la rotazione tocca **solo** file con questo nome, mai altri della cartella. Tempo massimo di 30 secondi alla chiusura; un errore (cartella sparita, disco pieno…) non blocca la chiusura, resta registrato e si vede alla riapertura. Impostazioni per installazione (non per utente) in `app_settings` | ✅ |
+| F24 | Profilo utente e cambio password | — (nuovo, 0.5.0) | Cliccando il nome utente nell'intestazione si apre il **profilo**: modifica di nome utente, nome completo ed email (stesse regole e controlli di unicità della registrazione, senza distinguere maiuscole; il ruolo si vede ma non si cambia) e **cambio password** (richiede la password attuale; gli errori contano come tentativi falliti e vengono rallentati; la nuova password segue le regole della registrazione e deve essere diversa dall'attuale). Dopo il cambio le sessioni «Resta connesso» dell'utente vengono invalidate; la sessione corrente continua. L'intestazione si aggiorna subito | ✅ |
+| F25 | Funzioni sull'intero database riservate agli amministratori | — (nuovo, 0.5.0) | Esporta/importa database (CSV), importazione da MySQL e backup (impostazioni, esecuzione e finestre di scelta cartella) sono permessi solo agli **amministratori**; il controllo è nel processo principale (risposta `FORBIDDEN`) e l'interfaccia nasconde le sezioni agli altri utenti. Amministratore = ruolo «admin» (il primo account registrato, o gli account esistenti con quel ruolo, come l'utente 3). **Se nel database non esiste alcun amministratore, le funzioni restano aperte a tutti** (nessun blocco possibile). Le esportazioni dei propri dati (Spese, Entrate…) restano per tutti | ✅ |
 
 ### 2.2 Fuori ambito (rimandato)
 - Sezione ETF (`etf*.php`, `addEtf.php`, `updateEtfPrices.php`, `testYahoo.php`, `prezzi_storici.json`).
   Le tabelle `etf`, `etf_price`, `etf_prices` sono create e importate da MySQL, senza interfaccia.
-- Recupero password, avatar, funzioni riservate all'amministratore, aggiornamenti automatici, pulsante «Ripristina i dati di default».
+- Recupero password, avatar, gestione dei ruoli (promuovere/declassare utenti), ripristino da backup dall'interfaccia, cifratura dei backup, aggiornamenti automatici, pulsante «Ripristina i dati di default».
 - Tabelle `transaction` / `transactionentry` (partita doppia, quasi inutilizzate nell'app PHP): create e importate, senza interfaccia.
 
 ## 3. Modello dati
@@ -58,6 +63,7 @@ Schema SQLite v1 = replica del dump MySQL `Dump20261001` (stessi nomi di tabelle
 Conversioni di tipo: DECIMAL→REAL (importi arrotondati a 2 decimali in scrittura e in lettura),
 date/datetime→TEXT ('AAAA-MM-GG[ HH:MM:SS]'), tinyint(1)→INTEGER, ENUM→TEXT con CHECK.
 Le chiavi esterne sono attive e identiche al dump. `modifiedAt` è aggiornato dal codice (SQLite non ha ON UPDATE).
+Le impostazioni del backup (`backup.folder`, `backup.enabled`, `backup.last`) stanno in `app_settings`.
 Migrazione 2: valute di base (EUR, USD, GBP, CHF).
 Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INVESTMENT, ANY; default ANY) con classificazione dei gruppi esistenti. Il vecchio DB MySQL non ha questa colonna: l'importazione la deduce con la stessa regola.
 
@@ -104,13 +110,20 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 - **Installer non firmati**: Windows mostra l'avviso SmartScreen; macOS richiede un'approvazione manuale (la firma e la notarizzazione richiedono un account Apple Developer). I punti di aggancio per i certificati ci sono (`SIGN=1`, `CSC_LINK`…).
 - Il `.dmg` si costruisce **solo su macOS** (o sul runner macOS della CI) e non è stato né costruito né provato qui.
 - L'installer NSIS è stato **generato** (da Linux, con Wine) e il contenuto dell'app Windows controllato, ma **l'installazione non è stata eseguita con successo in questo ambiente** (sotto Wine l'installazione silenziosa non si completa): va provata su un Windows reale. AppImage e `.deb` sono stati generati; l'app Linux impacchettata è stata avviata e provata.
-- Il login protegge l'USO dell'app ma **il file SQLite non è cifrato**: chi lo apre con altri strumenti vede i dati.
+- Il login protegge l'USO dell'app ma **il file SQLite non è cifrato**: chi lo apre con altri strumenti vede i dati. Lo stesso vale per i **backup**, che contengono tutti i dati e le password cifrate: vanno conservati in un posto sicuro.
+- Il backup parte alla chiusura **normale** dell'app (X della finestra, Alt+F4, Ctrl+Q/Cmd+Q). Non parte se l'app viene terminata di forza, va in crash o il computer si spegne bruscamente. Aprendo e chiudendo l'app molte volte senza cambiare nulla, i backup più vecchi vengono comunque sostituiti (si tengono sempre gli ultimi 10).
+- Il **ripristino** da un backup non ha ancora un comando nell'app: un backup è un normale file del database SQLite (da sostituire a `mybudgets.sqlite` con l'app chiusa).
 - Non esiste il recupero della password (app offline, nessuna email): chi la dimentica non può rientrare dall'interfaccia.
 - Chiunque abbia accesso al computer può impostare la password di un account «senza password» (database di versioni precedenti o importati): è il compromesso scelto per non perdere i dati esistenti.
 - Gruppi, categorie e valute sono **condivisi tra tutti gli utenti**: una modifica fatta da uno la vedono tutti.
 - «Resta connesso» richiede la cifratura del sistema: su Linux senza portachiavi è disattivato.
 - Non c'è conversione di valuta (come nell'app PHP): i totali sommano gli importi indipendentemente dalla valuta.
 - Il passaggio di SQLite → MySQL come database principale non è ancora disponibile (serve uno schema MySQL e le migrazioni per il dialetto MySQL); l'architettura lo prevede.
+
+### Note di 0.5.0
+- **Aggiornamento da 0.4.0:** nessuna migrazione dei dati; nessun backup finché non si imposta la cartella.
+- Il ruolo si legge dalla colonna `user.role` (il primo account registrato è `admin`; gli altri `user`). Non c'è ancora modo di cambiarlo dall'interfaccia.
+- Sorgente della copia: l'API di backup di `better-sqlite3`, eseguita nella coda delle operazioni del database, quindi senza intrecciarsi con scritture in corso.
 
 ### Note di 0.4.0
 - **Primo avvio:** database vuoto → pagina di registrazione del primo account (amministratore). Aggiornando da 0.3.0 con dati esistenti, l'utente 3 compare in «Account esistenti senza password».

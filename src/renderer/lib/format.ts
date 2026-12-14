@@ -63,3 +63,22 @@ export function lookupLabel(lookups: Lookups | null, lookup: string | undefined,
     default: return String(value);
   }
 }
+
+/** Dimensione leggibile: «12 B», «3,4 KB», «1,2 MB». */
+export function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+  return `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)} ${units[i]}`;
+}
+
+/** Data e ora salvate in UTC ('AAAA-MM-GG HH:MM:SS') mostrate nell'ora locale: «10/11/2026, 18:30». */
+export function formatDateTimeUtc(value: string | null | undefined): string {
+  if (!value) return '';
+  const date = new Date(`${value.replace(' ', 'T')}Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}

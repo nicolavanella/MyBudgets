@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
-  CsvFile, DatabaseCsvInspection, DatabaseImportResult, MysqlConnectionConfig, MysqlImportResult,
+  BackupSettings, CsvFile, DatabaseCsvInspection, DatabaseImportResult, MysqlConnectionConfig, MysqlImportResult,
 } from '../../shared/types';
 import { api, errorMessage, files } from '../lib/api';
+import { formatDateTimeUtc, formatSize } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 
-export function SettingsPage({ onDataChanged, dataVersion }: { onDataChanged: () => void; dataVersion: number }) {
+export function SettingsPage({ onDataChanged, dataVersion, isAdmin }: { onDataChanged: () => void; dataVersion: number; isAdmin: boolean }) {
   const info = useAsync(() => api.appInfo(), [dataVersion]);
   return (
     <div>
@@ -20,10 +21,115 @@ export function SettingsPage({ onDataChanged, dataVersion }: { onDataChanged: ()
           </ul>
         )}
       </section>
-      <DatabaseExport dataVersion={dataVersion} />
-      <DatabaseImport onDataChanged={onDataChanged} />
-      <MysqlImport onDataChanged={onDataChanged} />
+      {isAdmin ? (
+        <>
+          <BackupCard dataVersion={dataVersion} />
+          <DatabaseExport dataVersion={dataVersion} />
+          <DatabaseImport onDataChanged={onDataChanged} />
+          <MysqlImport onDataChanged={onDataChanged} />
+        </>
+      ) : (
+        <section className="card" data-testid="admin-only-note">
+          <h3>Funzioni sul database</h3>
+          <p className="muted">
+            Backup, esportazione/importazione del database e importazione da MySQL riguardano i dati di tutti gli utenti e sono riservati agli amministratori.
+          </p>
+        </section>
+      )}
     </div>
+  );
+}
+
+/** Backup automatico alla chiusura dell'app: cartella, attivazione, esecuzione manuale e stato (max 10 backup). */
+function BackupCard({ dataVersion }: { dataVersion: number }) {
+  const [version, setVersion] = useState(0);
+  const settings = useAsync<BackupSettings>(() => api.getBackupSettings(), [dataVersion, version]);
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const s = settings.data;
+  const reload = () => setVersion((n) => n + 1);
+  // La casella risponde subito al clic; se il salvataggio fallisce torna al valore reale.
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => { if (s) setEnabled(s.enabled); }, [s]);
+
+  async function save(next: { folder: string | null; enabled: boolean }) {
+    try {
+      await api.saveBackupSettings(next);
+      setMessage(null);
+      reload();
+    } catch (err) {
+      setMessage({ text: errorMessage(err), error: true });
+    }
+  }
+
+  async function chooseFolder() {
+    try {
+      const folder = await files.chooseFolder();
+      if (folder) await save({ folder, enabled: s?.enabled ?? false });
+    } catch (err) {
+      setMessage({ text: errorMessage(err), error: true });
+    }
+  }
+
+  async function runNow() {
+    setBusy(true);
+    try {
+      const run = await api.runBackupNow();
+      setMessage({ text: `Backup creato: ${run.message}` });
+    } catch (err) {
+      setMessage({ text: errorMessage(err), error: true });
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  }
+
+  return (
+    <section className="card" data-testid="backup-card">
+      <h3>Backup automatico</h3>
+      <p className="muted">
+        Alla chiusura dell'app viene salvata una copia completa del database (tutti gli utenti) nella cartella scelta. Si conservano al massimo
+        {' '}{s?.maxBackups ?? 10} backup: dall'undicesimo il più vecchio viene sostituito. Attenzione: i backup contengono tutti i dati e le password
+        cifrate e non sono protetti da cifratura: conservali in un posto sicuro.
+      </p>
+      <div className="toolbar">
+        <span data-testid="backup-folder">{s?.folder ? <code>{s.folder}</code> : <span className="muted">Nessuna cartella impostata</span>}</span>
+        <button onClick={chooseFolder} data-testid="backup-choose">Scegli cartella…</button>
+        <button disabled={!s?.folder} onClick={() => save({ folder: null, enabled: false })} data-testid="backup-clear">Rimuovi</button>
+      </div>
+      <label className="check" title={s?.folder ? undefined : 'Imposta prima la cartella di backup'}>
+        <input
+          type="checkbox"
+          data-testid="backup-enabled"
+          checked={enabled}
+          disabled={!s?.folder}
+          onChange={(e) => { setEnabled(e.target.checked); void save({ folder: s?.folder ?? null, enabled: e.target.checked }); }}
+        />
+        <span>Backup automatico alla chiusura dell'app</span>
+      </label>
+      <div className="toolbar">
+        <button disabled={!s?.folder || busy} onClick={runNow} data-testid="backup-run">{busy ? 'Backup in corso…' : 'Esegui backup adesso'}</button>
+      </div>
+      {s?.last && (
+        <p className={s.last.ok ? 'info' : 'error'} data-testid="backup-last">
+          Ultimo backup ({s.last.trigger === 'quit' ? 'alla chiusura' : 'manuale'}), {formatDateTimeUtc(s.last.at)}: {s.last.ok ? `riuscito — ${s.last.message}` : `NON riuscito — ${s.last.message}`}
+        </p>
+      )}
+      {message && <p className={message.error ? 'error' : 'info'} role={message.error ? 'alert' : undefined} data-testid="backup-message">{message.text}</p>}
+      {settings.error && <p className="error">{settings.error}</p>}
+      {s && s.backups.length > 0 && (
+        <div className="table-scroll" data-testid="backup-list">
+          <table>
+            <thead><tr><th>File</th><th>Creato</th><th className="num">Dimensione</th></tr></thead>
+            <tbody>
+              {s.backups.map((b) => (
+                <tr key={b.name}><td className="text" title={b.name}>{b.name}</td><td>{b.createdAt}</td><td className="num">{formatSize(b.size)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

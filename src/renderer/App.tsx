@@ -7,6 +7,7 @@ import { AccountsPage } from './pages/AccountsPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { MovementsPage } from './pages/MovementsPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { RecapPage } from './pages/RecapPage';
 import { RegistryPage } from './pages/RegistryPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -37,11 +38,12 @@ export function App() {
   if (!auth.data.authenticated || !auth.data.user) {
     return <AuthPage key={auth.data.hasUsers ? 'users' : 'empty'} state={auth.data} onAuthenticated={auth.reload} />;
   }
-  return <MainApp user={auth.data.user} onAuthChange={auth.reload} />;
+  return <MainApp user={auth.data.user} isAdmin={auth.data.isAdmin} onAuthChange={auth.reload} />;
 }
 
-function MainApp({ user, onAuthChange }: { user: PublicUser; onAuthChange: () => void }) {
-  const [page, setPage] = useState<PageId>('home');
+function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: boolean; onAuthChange: () => void }) {
+  // «profile» non è nel menu: si apre cliccando il nome utente nell'intestazione.
+  const [page, setPage] = useState<PageId | 'profile'>('home');
   // `epoch` cambia dopo un'importazione massiva di dati: ricarica anagrafiche e informazioni senza
   // rimontare la pagina corrente (altrimenti l'esito dell'importazione scomparirebbe subito).
   // Le altre pagine si ricaricano da sole quando vengono aperte.
@@ -61,7 +63,9 @@ function MainApp({ user, onAuthChange }: { user: PublicUser; onAuthChange: () =>
     <div className="container">
       <header>
         <h1>MyBudgets</h1>
-        <small data-testid="current-user">Utente: {user.username} (ID {user.id})</small>
+        <button className="user-link" data-testid="current-user" title="Modifica profilo e password" onClick={() => setPage('profile')}>
+          Utente: {user.username} (ID {user.id})
+        </button>
         <ThemeToggle />
         <button onClick={logout} data-testid="logout-button">Esci</button>
         <nav data-testid="nav">
@@ -82,7 +86,8 @@ function MainApp({ user, onAuthChange }: { user: PublicUser; onAuthChange: () =>
           {page === 'recap' && <RecapPage />}
           {page === 'wealth' && <WealthPage />}
           {page === 'registry' && <RegistryPage lookups={l} onLookupsChanged={lookups.reload} />}
-          {page === 'settings' && <SettingsPage dataVersion={epoch} onDataChanged={refresh} />}
+          {page === 'settings' && <SettingsPage dataVersion={epoch} isAdmin={isAdmin} onDataChanged={refresh} />}
+          {page === 'profile' && <ProfilePage user={user} onChanged={onAuthChange} />}
         </main>
       )}
     </div>

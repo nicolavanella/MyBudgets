@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultPeriod, formatDate, formatMoney, formatNumber, lookupLabel, todayIso, yearOptions } from '../src/renderer/lib/format';
+import { defaultPeriod, formatDate, formatDateTimeUtc, formatMoney, formatNumber, formatSize, lookupLabel, todayIso, yearOptions } from '../src/renderer/lib/format';
 import type { Lookups } from '../src/shared/types';
 
 // Intl può usare spazi non separabili: li normalizziamo per confronti stabili.
@@ -43,5 +43,21 @@ describe('formattazione (UI)', () => {
     expect(lookupLabel(l, 'account', 99)).toBe('#99');
     expect(lookupLabel(l, 'currency', 'EUR')).toBe('EUR');
     expect(lookupLabel(null, 'account', 1)).toBe('');
+  });
+
+  it('dimensione dei file', () => {
+    expect(formatSize(0)).toBe('0 B');
+    expect(formatSize(1023)).toBe('1023 B');
+    expect(formatSize(1536)).toBe('1,5 KB');
+    expect(formatSize(5 * 1024 * 1024)).toBe('5,0 MB');
+    expect(formatSize(3 * 1024 ** 3)).toBe('3,0 GB');
+    expect(formatSize(-1)).toBe('');
+  });
+  it('data e ora UTC mostrate in ora locale; valori vuoti o non validi non rompono', () => {
+    const text = formatDateTimeUtc('2026-11-10 17:30:00');
+    expect(text).toMatch(/10\/11\/2026/);
+    expect(formatDateTimeUtc('')).toBe('');
+    expect(formatDateTimeUtc(null)).toBe('');
+    expect(formatDateTimeUtc('boh')).toBe('boh');
   });
 });

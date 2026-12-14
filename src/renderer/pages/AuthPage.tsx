@@ -4,6 +4,7 @@ import {
   type FieldError,
 } from '../../shared/authValidation';
 import type { AuthState } from '../../shared/types';
+import { PasswordField } from '../components/PasswordField';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { api, errorMessage } from '../lib/api';
 
@@ -13,31 +14,6 @@ interface Props {
   state: AuthState;
   /** Chiamata dopo un accesso o una registrazione riuscita. */
   onAuthenticated: () => void;
-}
-
-/** Campo password con pulsante «mostra/nascondi». */
-function PasswordField({ label, value, onChange, autoComplete, testId, error }: {
-  label: string; value: string; onChange: (v: string) => void; autoComplete: string; testId: string; error?: string;
-}) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <label className="auth-field">
-      <span>{label}</span>
-      <span className="password-row">
-        <input
-          type={visible ? 'text' : 'password'}
-          value={value}
-          autoComplete={autoComplete}
-          data-testid={testId}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <button type="button" className="ghost" onClick={() => setVisible((v) => !v)} aria-label={visible ? 'Nascondi password' : 'Mostra password'}>
-          {visible ? '🙈' : '👁'}
-        </button>
-      </span>
-      {error && <small className="field-error" role="alert">{error}</small>}
-    </label>
-  );
 }
 
 /** Pagina mostrata finché non si è connessi: accesso, registrazione, impostazione password degli account esistenti. */

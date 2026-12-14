@@ -97,6 +97,17 @@ export class SqliteDatabase extends SqliteExecutor {
     });
   }
 
+  /**
+   * Copia coerente del database in un file (API di backup di SQLite): include tutto,
+   * anche i dati ancora nel journal WAL. Passa dalla coda delle operazioni, quindi non
+   * si intreccia con scritture o transazioni in corso.
+   */
+  backupTo(destination: string): Promise<void> {
+    return this.enqueue(async () => {
+      await this.raw.backup(destination);
+    });
+  }
+
   override async close(): Promise<void> {
     await this.queue;
     this.raw.close();

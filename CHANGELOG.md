@@ -2,6 +2,36 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.5.0] — 2026-11-11
+
+Profilo utente, backup automatico e permessi di amministratore.
+
+### Aggiunto
+- **Profilo utente** (F24): cliccando il nome utente nell'intestazione si modificano nome utente, nome completo ed email e si cambia la password (con la password attuale). Dopo il cambio password le sessioni «Resta connesso» dell'utente vengono chiuse.
+- **Backup automatico** (F23) in Impostazioni: cartella di backup, casella per attivarlo/disattivarlo, «Esegui backup adesso», stato dell'ultimo backup ed elenco. Alla chiusura dell'app, se attivo, salva una copia completa e verificata del database; si conservano al massimo 10 backup (poi il più vecchio viene sostituito) e la rotazione tocca solo i file con il nome dei backup.
+- **Permessi di amministratore** (F25) per le funzioni sull'intero database: esporta/importa database, importazione da MySQL e backup. Se non esiste alcun amministratore restano aperte a tutti.
+- 46 nuovi test unitari/integrazione e 11 nuovi scenari end-to-end (profilo, cambio password, permessi, backup con chiusura reale dell'app, rotazione, cartella sparita).
+
+### Modificato
+- **«Resta connesso» usa le API non deprecate di Electron** (`safeStorage.isAsyncEncryptionAvailable`, `encryptStringAsync`, `decryptStringAsync`): risolto l'avviso «isEncryptionAvailable is deprecated». Nessun cambiamento per l'utente.
+- Il nome utente nell'intestazione è ora un collegamento al profilo.
+- La chiusura dell'app attende (al massimo 30 secondi) l'eventuale backup prima di chiudere il database.
+
+### Corretto
+- **Sicurezza multi-utente:** esporta/importa database e importa da MySQL erano usabili da qualsiasi utente connesso (lettura delle password cifrate e sostituzione dei dati di tutti): ora sono riservati agli amministratori.
+
+### Motivazioni
+- Copia del file SQLite tramite la sua API di backup: coerente anche con l'app in uso, completa (tutti gli utenti) e ripristinabile sostituendo un solo file.
+- Rotazione basata sul nome del file: non si cancella mai nulla che non sia un backup creato dall'app.
+- Le funzioni che toccano i dati di tutti non devono essere alla portata di ogni utente.
+
+### Impatto
+- **Nessuna migrazione dei dati** da 0.4.0. Il backup resta spento finché non si imposta la cartella.
+- Gli utenti non amministratori non vedono più le sezioni backup, esporta/importa database e MySQL (e le relative chiamate sono rifiutate).
+- I backup contengono tutti i dati e le password cifrate, **non cifrati**: custodirli con cura. Non esiste ancora il ripristino dall'interfaccia (si sostituisce il file del database con l'app chiusa).
+- Il backup non parte se l'app viene terminata di forza, va in crash o il computer si spegne bruscamente.
+- Non incluso: gestione dei ruoli (promuovere/declassare), cifratura dei backup, ripristino dall'interfaccia, avatar, recupero password.
+
 ## [0.4.0] — 2026-11-10
 
 Accesso e registrazione, dati di default e installer per Windows, macOS e Linux.

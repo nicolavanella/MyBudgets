@@ -1,6 +1,6 @@
 import type { EntityKey } from './entities';
 import type {
-  AuthState, ClaimInput, LoginInput, PublicUser, RegisterInput,
+  AuthState, BackupLastRun, BackupSettings, ChangePasswordInput, ClaimInput, LoginInput, ProfileInput, PublicUser, RegisterInput,
   AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvFile, CsvImportResult,
   DashboardData, DatabaseCsvExport, DatabaseCsvInspection, DatabaseImportResult, DatabaseTableInfo, IncomeByYearCategory, Lookups, MysqlConnectionConfig, MysqlImportResult,
   Period, RecapRow, Row, SummaryData, WealthRow,
@@ -44,6 +44,13 @@ export interface ApiContract {
   inspectDatabaseCsv(files: CsvFile[]): Promise<DatabaseCsvInspection>;
   /** Sostituisce il contenuto delle tabelle indicate con quello dei CSV (tutto o niente). */
   importDatabaseCsv(files: CsvFile[], tables: string[]): Promise<DatabaseImportResult>;
+
+  /** Impostazioni e stato dei backup automatici (solo amministratori). */
+  getBackupSettings(): Promise<BackupSettings>;
+  /** Imposta cartella e attivazione del backup automatico alla chiusura (solo amministratori). */
+  saveBackupSettings(input: { folder: string | null; enabled: boolean }): Promise<BackupSettings>;
+  /** Esegue subito un backup nella cartella impostata (solo amministratori). */
+  runBackupNow(): Promise<BackupLastRun>;
 }
 
 /** Accesso e registrazione: le uniche chiamate consentite senza essere connessi. */
@@ -55,6 +62,10 @@ export interface AuthApiContract {
   /** Imposta la password di un account che non ne ha una utilizzabile e lo connette. */
   claimAccount(input: ClaimInput): Promise<PublicUser>;
   logout(): Promise<void>;
+  /** Modifica nome utente, nome completo ed email dell'utente connesso. */
+  updateProfile(input: ProfileInput): Promise<PublicUser>;
+  /** Cambia la password dell'utente connesso (richiede quella attuale). */
+  changePassword(input: ChangePasswordInput): Promise<void>;
 }
 
 /** L'API completa vista dall'interfaccia. */
@@ -66,4 +77,4 @@ export type ApiMethod = keyof AppApi;
 export const AUTH_REQUIRED_MESSAGE = 'Accesso richiesto';
 
 /** Codici di errore di dominio, propagati fino all'interfaccia. */
-export type ApiErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'IN_USE' | 'IMPORT' | 'INTERNAL' | 'UNAUTHENTICATED' | 'AUTH';
+export type ApiErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'IN_USE' | 'IMPORT' | 'INTERNAL' | 'UNAUTHENTICATED' | 'AUTH' | 'FORBIDDEN' | 'BACKUP';

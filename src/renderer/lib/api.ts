@@ -8,6 +8,7 @@ declare global {
       openTextFile(): Promise<string | null>;
       saveFiles(files: { name: string; content: string }[]): Promise<{ dir: string; count: number } | null>;
       openFolder(): Promise<{ dir: string; files: { name: string; content: string }[] } | null>;
+      chooseFolder(): Promise<string | null>;
     };
   }
 }
@@ -34,6 +35,7 @@ export const files = {
   open: () => window.mybudgets.openTextFile(),
   saveFolder: (list: { name: string; content: string }[]) => window.mybudgets.saveFiles(list),
   openFolder: () => window.mybudgets.openFolder(),
+  chooseFolder: () => window.mybudgets.chooseFolder(),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

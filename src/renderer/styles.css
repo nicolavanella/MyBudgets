@@ -118,3 +118,9 @@ header > button { padding: 4px 12px; }
 .auth-form label.check { align-self: flex-start; min-height: 0; }
 .auth-form p { margin: 0; }
 label.check { display: flex; }
+
+/* ===== Profilo e intestazione ===== */
+button.user-link { background: transparent; border: none; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font-size: 12px; }
+button.user-link:hover:not(:disabled) { background: transparent; color: var(--primary-hover); }
+.profile-grid { max-width: 520px; }
+.profile-grid h2 { margin-top: 16px; }

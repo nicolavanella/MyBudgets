@@ -3,12 +3,14 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { basename, dirname, join } from 'node:path';
 import { createApi, createAuthApi } from './api';
 import { AuthService } from './auth/authService';
+import { assertAdmin } from './auth/permissions';
 import { readAutologinUserId } from './config';
 import { SqliteDatabase } from './db/sqliteDatabase';
 import { runMigrations } from './db/migrate';
 import { SQLITE_MIGRATIONS } from './db/schema';
 import { DomainError } from './errors';
 import { ElectronSecretStore } from './electronSecretStore';
+import { BackupService } from './services/backup';
 import { applyDefaultData } from './services/defaultData';
 import { ensureUserExists, SessionUserContext } from './userContext';
 
@@ -39,8 +41,11 @@ async function bootstrap(): Promise<void> {
     await auth.loginAs(autologin);
   }
 
+  const backup = new BackupService(db);
+  const requireAdmin = () => assertAdmin(db, session.getCurrentUserId());
+
   const api = {
-    ...createApi({ db, userContext: session, appVersion: app.getVersion(), dbPath, afterImport: () => auth.revalidateSession() }),
+    ...createApi({ db, userContext: session, appVersion: app.getVersion(), dbPath, backup, afterImport: () => auth.revalidateSession() }),
     ...createAuthApi(auth),
   };
   const methods = api as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -83,7 +88,7 @@ async function bootstrap(): Promise<void> {
 
   // Esportazione database: scrive un file CSV per tabella nella cartella scelta dall'utente.
   ipcMain.handle('dialog:saveFiles', async (_e, list: { name: string; content: string }[]) => {
-    session.getCurrentUserId();
+    await requireAdmin();
     const res = await dialog.showOpenDialog({
       title: 'Scegli la cartella in cui salvare i file CSV',
       properties: ['openDirectory', 'createDirectory'],
@@ -100,9 +105,19 @@ async function bootstrap(): Promise<void> {
     return { dir, count: list.length };
   });
 
+  // Cartella dei backup automatici (solo amministratori).
+  ipcMain.handle('dialog:chooseFolder', async () => {
+    await requireAdmin();
+    const res = await dialog.showOpenDialog({
+      title: 'Scegli la cartella dei backup',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+  });
+
   // Importazione database: legge tutti i file .csv della cartella scelta (max 50 MB ciascuno).
   ipcMain.handle('dialog:openFolder', async () => {
-    session.getCurrentUserId();
+    await requireAdmin();
     const res = await dialog.showOpenDialog({
       title: 'Scegli la cartella con i file CSV da importare',
       properties: ['openDirectory'],
@@ -116,8 +131,24 @@ async function bootstrap(): Promise<void> {
     return { dir, files };
   });
 
-  app.on('window-all-closed', () => {
-    void db.close().finally(() => app.quit());
+  // Chiusura: chiusa l'ultima finestra si esce; prima dell'uscita, se attivo, si esegue il backup
+  // (al massimo 30 secondi, un errore non blocca la chiusura) e poi si chiude il database.
+  let closing = false;
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', (event) => {
+    if (closing) return;
+    closing = true;
+    event.preventDefault();
+    void (async () => {
+      try {
+        await Promise.race([backup.runIfEnabled(), new Promise((resolve) => setTimeout(resolve, 30_000))]);
+      } catch (err) {
+        console.error('Backup alla chiusura non riuscito:', err);
+      } finally {
+        await db.close().catch(() => undefined);
+        app.exit(0);
+      }
+    })();
   });
 
   createWindow();
