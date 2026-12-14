@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApi } from '../src/main/api';
-import { dateForms, filterEntityRows, isSearchable, normalizeText, parseSearchTerms, rowMatches } from '../src/main/repositories/search';
+import { dateForms, etfRowMatches, filterEntityRows, isSearchable, normalizeText, parseSearchTerms, rowMatches } from '../src/main/repositories/search';
 import type { ApiContract } from '../src/shared/api';
 import type { Period } from '../src/shared/types';
 import { createFixture, type Fixture } from './helpers';
@@ -47,6 +47,27 @@ describe('funzioni di ricerca (F26)', () => {
     for (const k of ['account', 'accounttransfer', 'payer', 'category', 'categorygroup'] as const) expect(isSearchable(k)).toBe(false);
     const rows = [{ id: 1, name: 'x' }];
     expect(filterEntityRows('account', rows, { accounts: [], categories: [], categoryGroups: [], payers: [], currencies: [] }, ['zzz'])).toBe(rows);
+  });
+});
+
+describe('ricerca nelle operazioni ETF (F29)', () => {
+  const op = { titolo: 'iShares Core MSCI World', isin: 'IE00B4L5Y983', broker: 'DEGIRO', tags: 'pensione, lungo', operazione: 'ACQUISTO', data_operazione: '2026-03-05' };
+  const match = (text: string) => etfRowMatches(op, parseSearchTerms(text));
+
+  it('trova per strumento, ISIN, broker, tag, tipo di operazione e data, senza maiuscole né accenti', () => {
+    for (const t of ['ishares', 'MSCI', 'ie00b4', 'degiro', 'pensione', 'LUNGO', 'acquisto', '05/03/2026', '5/3/2026', '03/2026', '2026-03']) expect(match(t), t).toBe(true);
+    for (const t of ['vendita', 'directa', 'ie00bk', '06/03/2026', 'xyz']) expect(match(t), t).toBe(false);
+  });
+
+  it('più parole: tutte devono comparire', () => {
+    expect(match('world degiro pensione')).toBe(true);
+    expect(match('world directa')).toBe(false);
+    expect(etfRowMatches(op, [])).toBe(true);
+  });
+
+  it('campi mancanti non danno errori', () => {
+    expect(etfRowMatches({ titolo: 'Solo nome' }, parseSearchTerms('nome'))).toBe(true);
+    expect(etfRowMatches({}, parseSearchTerms('x'))).toBe(false);
   });
 });
 

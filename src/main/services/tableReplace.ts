@@ -62,6 +62,22 @@ export function assertCascadeSafe(tables: string[]): void {
   }
 }
 
+export interface ReplaceOptions {
+  /** Utente che sta importando: proprietario delle operazioni ETF provenienti da sorgenti senza `userID` (MySQL, vecchi CSV). */
+  defaultUserId?: number;
+}
+
+/**
+ * Sceglie a chi assegnare le operazioni ETF senza proprietario: l'utente che importa se esiste tra gli utenti
+ * (quelli importati, se si sostituisce anche `user`, altrimenti quelli già presenti), poi l'utente 3
+ * (come nell'app PHP), poi il primo utente.
+ */
+export function pickEtfOwner(userIds: number[], preferred?: number): number | null {
+  if (preferred !== undefined && userIds.includes(preferred)) return preferred;
+  if (userIds.includes(3)) return 3;
+  return userIds.length > 0 ? Math.min(...userIds) : null;
+}
+
 /**
  * Sostituisce il contenuto delle tabelle in `plan` (nome tabella -> righe).
  * Va chiamata DENTRO una transazione: se solleva un errore la transazione
@@ -69,7 +85,11 @@ export function assertCascadeSafe(tables: string[]): void {
  * Cancella in ordine inverso di dipendenza e inserisce in ordine di dipendenza,
  * così le chiavi esterne restano valide. Gli id delle righe sono conservati.
  */
-export async function replaceTables(tx: Database, plan: Map<string, RowData[]>): Promise<Record<string, number>> {
+export async function replaceTables(
+  tx: Database,
+  plan: Map<string, RowData[]>,
+  options: ReplaceOptions = {},
+): Promise<Record<string, number>> {
   const selected = IMPORT_TABLES.filter((t) => plan.has(t.table));
   assertCascadeSafe(selected.map((t) => t.table));
 
@@ -89,7 +109,15 @@ export async function replaceTables(tx: Database, plan: Map<string, RowData[]>):
 
   const counts: Record<string, number> = {};
   for (const spec of selected) {
-    const rows = plan.get(spec.table) ?? [];
+    let rows = plan.get(spec.table) ?? [];
+    if (spec.table === 'etf' && rows.some((r) => r.userID === undefined || r.userID === null)) {
+      const userIds = plan.has('user')
+        ? (plan.get('user') ?? []).map((u) => Number(u.id))
+        : (await tx.query<{ id: number }>('SELECT `id` FROM `user`')).map((u) => Number(u.id));
+      const owner = pickEtfOwner(userIds, options.defaultUserId);
+      if (owner === null) throw new DomainError('IMPORT', 'Nessun utente a cui assegnare le operazioni ETF: importa anche gli utenti');
+      rows = rows.map((r) => (r.userID === undefined || r.userID === null ? { ...r, userID: owner } : r));
+    }
     await insertRows(tx, spec, rows);
     counts[spec.table] = rows.length;
   }

@@ -131,3 +131,37 @@ button.user-link:hover:not(:disabled) { background: transparent; color: var(--pr
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid rgba(0, 0, 0, 0.2); }
 .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; color: var(--muted); }
 .search-box input[type='search']::-webkit-search-cancel-button { display: none; } /* c'è già il nostro pulsante «✕» */
+
+/* ===== Menu con sottomenu e sezione ETF ===== */
+.nav-group { position: relative; display: inline-block; }
+.nav-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 160px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 4px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 2px; }
+.nav-menu button { text-align: left; border: none; background: transparent; }
+.nav-menu button:hover, .nav-menu button:focus-visible { background: var(--row-hover); outline: none; }
+.nav-menu button.active { font-weight: 700; color: var(--primary); }
+.page-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.page-head .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.recap-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 12px 0; }
+.recap-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.recap-card span { color: var(--muted); font-size: 12px; }
+.recap-card b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.view-switch { display: flex; gap: 6px; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.badge.buy { background: var(--row-income); }
+.badge.sell { background: var(--row-expense); }
+.badge.old { background: var(--warn-bg); color: var(--warn-text); }
+.badge.estimated { background: var(--th-bg); color: var(--muted); }
+td.price-cell { line-height: 1.25; }
+td.caret-cell { width: 28px; color: var(--muted); }
+tr.nested td { background: var(--row-alt) !important; font-size: 13px; }
+.modal.wide { width: min(980px, 96vw); }
+.cell-input { width: 100%; min-width: 90px; padding: 3px 6px; }
+.cell-input.num { text-align: right; }
+
+/* Colonna delle azioni (✎ 🗑) sempre visibile a destra anche nelle tabelle larghe che scorrono in orizzontale. */
+.table-scroll td.actions, .table-scroll th.actions { position: sticky; right: 0; }
+.table-scroll th.actions { z-index: 2; }
+.table-scroll td.actions { z-index: 1; background: var(--card); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.3); }
+.table-scroll table:not(.summary) tbody tr:nth-child(even) td.actions { background: var(--row-alt); }
+.table-scroll table:not(.summary) tbody tr:hover td.actions { background: var(--row-hover); }
+.table-scroll table tbody tr.selected td.actions { background: var(--row-selected); }
+.table-scroll tr.nested td.actions { background: var(--row-alt) !important; }

@@ -2,6 +2,8 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import BetterSqlite3 from 'better-sqlite3';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { runMigrations } from '../src/main/db/migrate';
 import { SQLITE_MIGRATIONS } from '../src/main/db/schema';
@@ -16,6 +18,35 @@ import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
 const version: string = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')).version;
 let app: ElectronApplication;
 let tmpDir: string;
+let yahoo: Server;
+
+/** Data di `n` giorni fa ('AAAA-MM-GG'). */
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Yahoo Finance FINTO (server locale): l'app lo usa tramite MYBUDGETS_YAHOO_BASE, così i test non toccano internet.
+ *  VWCE.MI → prezzo 130,5 di ieri; OLD.MI → 50,25 di 20 giorni fa (quotazione «vecchia»);
+ *  SEMI.PA → 33,1; BAD.MI → errore HTTP 500; qualsiasi altro ticker → 404.
+ */
+const YAHOO_QUOTES: Record<string, { status?: number; price?: number; date?: string }> = {
+  'VWCE.MI': { price: 130.5, date: daysAgo(1) },
+  'OLD.MI': { price: 50.25, date: daysAgo(20) },
+  'SEMI.PA': { price: 33.1, date: daysAgo(2) },
+  'BAD.MI': { status: 500 },
+};
+function startFakeYahoo(): Promise<string> {
+  yahoo = createServer((req, res) => {
+    const symbol = decodeURIComponent(/\/v8\/finance\/chart\/([^?]+)/.exec(req.url ?? '')?.[1] ?? '');
+    const q = YAHOO_QUOTES[symbol];
+    if (!q) { res.writeHead(404).end('{}'); return; }
+    if (q.status) { res.writeHead(q.status).end('{}'); return; }
+    const ts = Date.parse(`${q.date}T12:00:00Z`) / 1000;
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+      chart: { error: null, result: [{ meta: { regularMarketPrice: q.price, currency: 'EUR', fullExchangeName: 'Borsa finta', gmtoffset: 0 }, timestamp: [ts], indicators: { quote: [{ close: [q.price] }] } }] },
+    }));
+  });
+  return new Promise((resolve) => yahoo.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(yahoo.address() as AddressInfo).port}`)));
+}
 let page: Page;
 
 test.beforeAll(async () => {
@@ -25,7 +56,7 @@ test.beforeAll(async () => {
   if (process.platform === 'linux') args.unshift('--no-sandbox');
   app = await electron.launch({
     args,
-    env: { ...process.env, MYBUDGETS_DB: join(dir, 'e2e.sqlite'), MYBUDGETS_USER_ID: '3' },
+    env: { ...process.env, MYBUDGETS_DB: join(dir, 'e2e.sqlite'), MYBUDGETS_USER_ID: '3', MYBUDGETS_YAHOO_BASE: await startFakeYahoo() },
   });
   page = await app.firstWindow();
   page.on('dialog', (d) => void d.accept()); // conferme di eliminazione
@@ -34,9 +65,19 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app.close();
+  yahoo?.close();
 });
 
-const nav = (label: string) => page.getByTestId('nav').getByRole('button', { name: label, exact: true }).click();
+/** «Investimenti» ed «ETF» stanno nel sottomenu di «Investimenti ▾»: lo si apre e si sceglie la voce. */
+const navTo = async (target: Page, label: string) => {
+  if (label === 'Investimenti' || label === 'ETF') {
+    await target.getByTestId('nav-group-investment').click();
+    await target.getByRole('menuitem', { name: label, exact: true }).click();
+  } else {
+    await target.getByTestId('nav').getByRole('button', { name: label, exact: true }).click();
+  }
+};
+const nav = (label: string) => navTo(page, label);
 const today = new Date().toISOString().slice(0, 10);
 
 /** Esegue una chiamata API direttamente (per preparare dati senza passare dai form). */
@@ -491,15 +532,15 @@ test.describe('database in CSV (F18)', () => {
   test('esportazione: di default tutte le tabelle; si può scegliere un sottoinsieme', async () => {
     await nav('Impostazioni');
     const boxes = page.locator('[data-testid^="export-table-"]');
-    await expect(boxes).toHaveCount(17);
-    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(17);
+    await expect(boxes).toHaveCount(16);
+    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(16);
 
     const dirAll = join(tmpDir, 'export-all');
     mkdirSync(dirAll);
     await stubOpenDialog(app, [dirAll]);
     await page.getByTestId('db-export-run').click();
-    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 17 tabelle');
-    expect(readdirSync(dirAll)).toHaveLength(17);
+    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 16 tabelle');
+    expect(readdirSync(dirAll)).toHaveLength(16);
 
     await page.getByRole('button', { name: 'Deseleziona tutte' }).click();
     await expect(page.getByTestId('db-export-run')).toBeDisabled();
@@ -829,6 +870,320 @@ test.describe('Recap: Investimenti e Profitti (F28)', () => {
   });
 });
 
+test.describe('sezione ETF (F29)', () => {
+  test.describe.configure({ mode: 'serial' });
+  const W = 'IE00B4L5Y983'; // nessun ticker noto
+  const V = 'IE00BK5BQT80'; // ticker noto: VWCE.MI
+  const posRow = (isin: string) => page.locator(`[data-testid="etf-position-row"][data-isin="${isin}"]`);
+  const reopenEtf = async () => { await nav('Home'); await nav('ETF'); };
+  const opIds = async () => (await call<{ operations: { id: number; operazione: string; broker: string; quantita: number }[] }>('getEtfOverview')).operations;
+  type Ov = { recap: { count: number; quantity: number; invested: number; value: number } };
+
+  test('sottomenu: «Investimenti ▾» apre un menu con Investimenti ed ETF (clic, tastiera, Esc, clic fuori)', async () => {
+    const group = page.getByTestId('nav-group-investment');
+    const menu = page.getByRole('menu');
+    await group.click();
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveText(['Investimenti', 'ETF']);
+    await expect(group).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await group.click();
+    await page.getByRole('heading', { level: 1 }).click(); // clic fuori
+    await expect(menu).toHaveCount(0);
+
+    // tastiera: freccia giù apre il menu, ancora freccia giù sposta su «ETF», Invio apre la pagina
+    await group.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Investimenti' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'ETF' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'ETF', level: 2 })).toBeVisible();
+    await expect(group).toHaveClass(/primary/); // il gruppo resta evidenziato
+    await expect(menu).toHaveCount(0);
+
+    await group.click();
+    await expect(page.getByRole('menuitem', { name: 'ETF' })).toHaveClass(/active/);
+    await page.getByRole('menuitem', { name: 'Investimenti' }).click();
+    await expect(page.getByRole('heading', { name: 'Investimenti', level: 2 })).toBeVisible();
+    await expect(group).toHaveClass(/primary/);
+  });
+
+  test('pagina vuota: recap a zero, nessuna posizione, filtro Data su «Tutto» e i tre pulsanti', async () => {
+    await nav('ETF');
+    await expect(page.getByTestId('etf-recap-count')).toHaveText('0');
+    await expect(page.getByTestId('etf-recap-quantity')).toHaveText('0');
+    await expect(page.getByTestId('etf-recap-invested')).toContainText('0,00');
+    await expect(page.getByTestId('etf-recap-value')).toContainText('0,00');
+    await expect(page.getByTestId('etf-positions-empty')).toBeVisible();
+    await expect(page.getByTestId('period-filter').getByLabel('Filtro')).toHaveValue('all');
+    await expect(page.getByTestId('search-input')).toBeVisible();
+    for (const id of ['etf-new', 'etf-update-prices', 'etf-export']) await expect(page.getByTestId(id)).toBeVisible();
+    await expect(page.getByTestId('etf-view-operations')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('nuova operazione: ISIN in maiuscolo, anteprima di subtotale e totale, validazione e salvataggio', async () => {
+    await page.getByTestId('etf-new').click();
+    const form = page.getByTestId('etf-form');
+    await expect(page.getByTestId('etf-broker')).toHaveValue('DEGIRO');
+    await expect(page.getByTestId('etf-fee')).toHaveValue('1.00');
+    await page.getByTestId('etf-isin').fill('ie00b4l5y983');
+    await expect(page.getByTestId('etf-isin')).toHaveValue(W);
+    await page.getByTestId('etf-titolo').fill('iShares Core MSCI World');
+    await page.getByTestId('etf-price').fill('100');
+    await page.getByTestId('etf-qty').fill('10');
+    await expect(page.getByTestId('etf-subtotal')).toContainText('1.000,00');
+    await expect(page.getByTestId('etf-total')).toContainText('1.001,00');
+    await page.getByTestId('etf-type').selectOption('VENDITA'); // vendita: totale netto = subtotale − commissione
+    await expect(page.getByTestId('etf-total')).toContainText('999,00');
+    await expect(form).toContainText('netto incassato');
+    await page.getByTestId('etf-type').selectOption('ACQUISTO');
+    await expect(page.getByTestId('etf-total')).toContainText('1.001,00');
+
+    await page.getByTestId('etf-isin').fill('XX');
+    await page.getByTestId('etf-save').click();
+    await expect(page.getByTestId('etf-form-error')).toContainText('ISIN non valido');
+    await page.getByTestId('etf-isin').fill(W);
+    await page.getByTestId('etf-save').click();
+    await expect(form).toHaveCount(0);
+
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(1);
+    await expect(page.getByTestId('etf-operation-row')).toContainText('iShares Core MSCI World');
+    await expect(page.getByTestId('etf-operation-row')).toContainText('Acquisto');
+    const row = posRow(W);
+    await expect(row.getByTestId('etf-position-quantity')).toHaveText('10');
+    await expect(row.getByTestId('etf-position-invested')).toContainText('1.001,00');
+    await expect(row.getByTestId('etf-position-price')).toContainText('prezzo medio'); // nessuna quotazione
+    await expect(row.getByTestId('etf-position-value')).toContainText('1.001,00');
+    await expect(row.getByTestId('etf-position-pl')).toContainText('0,00');
+    await expect(page.getByTestId('etf-recap-count')).toHaveText('1');
+    await expect(page.getByTestId('etf-recap-quantity')).toHaveText('10');
+    await expect(page.getByTestId('etf-recap-invested')).toContainText('1.001,00');
+  });
+
+  test('broker e tag diversi = posizioni diverse; una vendita riduce quantità e investito', async () => {
+    const base = { data_operazione: today, titolo: 'iShares Core MSCI World', isin: W };
+    await call('createEtfOperation', { ...base, operazione: 'ACQUISTO', broker: 'Directa', prezzo: 110, quantita: 5, commissione: 2, tags: 'pensione' });
+    await call('createEtfOperation', { ...base, operazione: 'VENDITA', broker: 'DEGIRO', prezzo: 120, quantita: 4, commissione: 2 });
+    await call('createEtfOperation', { data_operazione: today, operazione: 'ACQUISTO', broker: 'DEGIRO', titolo: 'Vanguard FTSE All-World', isin: V, prezzo: 50, quantita: 20, commissione: 0 });
+    await reopenEtf();
+    await expect(page.getByTestId('etf-position-row')).toHaveCount(3);
+    const degiro = page.locator(`[data-testid="etf-position-row"][data-isin="${W}"]`).filter({ hasText: 'DEGIRO' });
+    await expect(degiro.getByTestId('etf-position-quantity')).toHaveText('6'); // 10 − 4
+    await expect(degiro.getByTestId('etf-position-invested')).toContainText('523,00'); // 1.001 − 478 (netto della vendita)
+    const directa = page.locator(`[data-testid="etf-position-row"][data-isin="${W}"]`).filter({ hasText: 'Directa' });
+    await expect(directa).toContainText('pensione');
+    await expect(directa.getByTestId('etf-position-invested')).toContainText('552,00');
+    // il recap conta gli ETF distinti (2) e somma le quantità: 6 + 5 + 20
+    await expect(page.getByTestId('etf-recap-count')).toHaveText('2');
+    await expect(page.getByTestId('etf-recap-quantity')).toHaveText('31');
+    await expect(page.getByTestId('etf-recap-invested')).toContainText('2.075,00');
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(4);
+  });
+
+  test('Aggiorna prezzi: ticker noto, ticker mancante da correggere, errori e salvataggio selettivo', async () => {
+    await page.getByTestId('etf-update-prices').click();
+    const dlg = page.getByTestId('prices-dialog');
+    await expect(dlg.getByTestId(`prices-row-${V}`)).toBeVisible();
+    // V ha un ticker noto (VWCE.MI): prezzo recuperato e già selezionato
+    await expect(dlg.getByTestId(`prices-symbol-${V}`)).toHaveValue('VWCE.MI');
+    await expect(dlg.getByTestId(`prices-status-${V}`)).toContainText('OK');
+    await expect(dlg.getByTestId(`prices-price-${V}`)).toHaveValue('130.5');
+    await expect(dlg.getByTestId(`prices-date-${V}`)).toHaveValue(daysAgo(1));
+    await expect(dlg.getByTestId(`prices-select-${V}`)).toBeChecked();
+    // W non ha ticker: segnalato, non selezionato
+    await expect(dlg.getByTestId(`prices-status-${W}`)).toContainText('Ticker non configurato');
+    await expect(dlg.getByTestId(`prices-select-${W}`)).not.toBeChecked();
+
+    // ticker che dà errore: il messaggio compare e non blocca gli altri
+    await dlg.getByTestId(`prices-symbol-${W}`).fill('BAD.MI');
+    await dlg.getByTestId('prices-retry').click();
+    await expect(dlg.getByTestId(`prices-status-${W}`)).toContainText('HTTP 500');
+    await expect(dlg.getByTestId(`prices-status-${V}`)).toContainText('OK');
+    // ticker corretto: vecchio di 20 giorni, ma valido
+    await dlg.getByTestId(`prices-symbol-${W}`).fill('OLD.MI');
+    await dlg.getByTestId('prices-retry').click();
+    await expect(dlg.getByTestId(`prices-status-${W}`)).toContainText('OK');
+    await expect(dlg.getByTestId(`prices-price-${W}`)).toHaveValue('50.25');
+    await expect(dlg.getByTestId(`prices-select-${W}`)).toBeChecked();
+
+    // salvo solo V: W resta senza quotazione
+    await dlg.getByTestId(`prices-select-${W}`).uncheck();
+    await dlg.getByTestId('prices-save').click();
+    await expect(dlg).toHaveCount(0);
+    await expect(page.getByTestId('etf-info')).toContainText('Prezzi aggiornati: 1 ETF');
+    const v = posRow(V);
+    await expect(v.getByTestId('etf-position-price')).toContainText('130,50');
+    await expect(v.getByTestId('etf-position-price')).not.toContainText('vecchia');
+    await expect(v.getByTestId('etf-position-value')).toContainText('2.610,00'); // 20 × 130,5
+    await expect(v.getByTestId('etf-position-pl')).toContainText('1.610,00');
+    await expect(v.getByTestId('etf-position-pl')).toContainText('+161,00%');
+    await expect(v.getByTestId('etf-position-pl')).toHaveClass(/positive/);
+    await expect(posRow(W).first().getByTestId('etf-position-price')).toContainText('prezzo medio');
+    await expect(page.getByTestId('etf-recap-value')).toContainText('3.685,00'); // 523 + 552 (stimati) + 2.610
+  });
+
+  test('il ticker salvato resta in etf_price e una quotazione vecchia è segnalata; P/L negativo in rosso', async () => {
+    await page.getByTestId('etf-update-prices').click();
+    const dlg = page.getByTestId('prices-dialog');
+    await expect(dlg.getByTestId(`prices-row-${W}`)).toBeVisible();
+    await dlg.getByTestId(`prices-symbol-${W}`).fill('OLD.MI');
+    await dlg.getByTestId('prices-retry').click();
+    await expect(dlg.getByTestId(`prices-status-${W}`)).toContainText('OK');
+    await dlg.getByTestId('prices-select-' + V).uncheck();
+    await dlg.getByTestId('prices-save').click();
+    await expect(dlg).toHaveCount(0);
+
+    const world = page.locator(`[data-testid="etf-position-row"][data-isin="${W}"]`).filter({ hasText: 'DEGIRO' });
+    await expect(world.getByTestId('etf-position-price')).toContainText('50,25');
+    await expect(world.getByTestId('etf-position-price')).toContainText('vecchia'); // 20 giorni
+    await expect(world.getByTestId('etf-position-value')).toContainText('301,50'); // 6 × 50,25
+    await expect(world.getByTestId('etf-position-pl')).toContainText('-221,50');
+    await expect(world.getByTestId('etf-position-pl')).toHaveClass(/negative/);
+    await expect(world).toContainText('OLD.MI'); // il ticker è mostrato sotto l'ISIN
+
+    // riaprendo il dialogo il ticker è già lì (salvato in etf_price.symbol), senza digitarlo di nuovo
+    await page.getByTestId('etf-update-prices').click();
+    await expect(page.getByTestId(`prices-symbol-${W}`)).toHaveValue('OLD.MI');
+    await page.getByTestId('prices-cancel').click();
+  });
+
+  test('un prezzo si può inserire a mano e un ticker si può salvare senza prezzo', async () => {
+    await page.getByTestId('etf-update-prices').click();
+    const dlg = page.getByTestId('prices-dialog');
+    await expect(dlg.getByTestId(`prices-row-${V}`)).toBeVisible();
+    await dlg.getByTestId(`prices-price-${V}`).fill('140,5'.replace(',', '.'));
+    await dlg.getByTestId(`prices-date-${V}`).fill(daysAgo(0));
+    await dlg.getByTestId(`prices-select-${W}`).uncheck();
+    await dlg.getByTestId('prices-save').click();
+    await expect(page.getByTestId('etf-info')).toContainText('Prezzi aggiornati: 1 ETF');
+    await expect(posRow(V).getByTestId('etf-position-price')).toContainText('140,50');
+    await expect(posRow(V).getByTestId('etf-position-value')).toContainText('2.810,00');
+
+    // data mancante con un prezzo: errore chiaro nel dialogo
+    await page.getByTestId('etf-update-prices').click();
+    await expect(page.getByTestId(`prices-row-${V}`)).toBeVisible();
+    await page.getByTestId(`prices-date-${V}`).fill('');
+    await page.getByTestId('prices-save').click();
+    await expect(page.getByTestId('prices-error')).toContainText('data della quotazione non valida');
+    await page.getByTestId('prices-cancel').click();
+  });
+
+  test('vista «Raggruppate»: gruppi espandibili con le loro operazioni', async () => {
+    await page.getByTestId('etf-view-groups').click();
+    await expect(page.getByTestId('etf-view-groups')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('etf-group-row')).toHaveCount(3);
+    const first = page.locator(`[data-testid="etf-group-row"][data-isin="${W}"]`).filter({ hasText: 'DEGIRO' });
+    await expect(first).toContainText('6'); // quantità del gruppo
+    await expect(page.getByTestId('etf-nested-row')).toHaveCount(0);
+    await first.click();
+    await expect(page.getByTestId('etf-nested-row')).toHaveCount(2); // un acquisto e una vendita
+    await expect(page.getByTestId('etf-nested-row').nth(1)).toContainText('Vendita');
+    await expect(page.getByTestId('etf-nested-row').nth(1)).toContainText('−'); // le vendite sono negative
+    await first.click();
+    await expect(page.getByTestId('etf-nested-row')).toHaveCount(0);
+    await page.getByTestId('etf-view-operations').click();
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(4);
+  });
+
+  test('modifica e cancellazione delle operazioni (anche dalla vista raggruppata)', async () => {
+    const ops = await opIds();
+    const sale = ops.find((o) => o.operazione === 'VENDITA')!;
+    await page.getByTestId(`etf-edit-${sale.id}`).click();
+    await expect(page.getByTestId('etf-qty')).toHaveValue('4');
+    await expect(page.getByTestId('etf-form')).toContainText('Modifica operazione ETF');
+    await page.getByTestId('etf-qty').fill('2');
+    await page.getByTestId('etf-save').click();
+    await expect(page.getByTestId('etf-form')).toHaveCount(0);
+    const degiro = page.locator(`[data-testid="etf-position-row"][data-isin="${W}"]`).filter({ hasText: 'DEGIRO' });
+    await expect(degiro.getByTestId('etf-position-quantity')).toHaveText('8'); // 10 − 2
+
+    // elimina dalla vista raggruppata
+    const directa = ops.find((o) => o.broker === 'Directa')!;
+    await page.getByTestId('etf-view-groups').click();
+    await page.locator('[data-testid="etf-group-row"]').filter({ hasText: 'Directa' }).click();
+    await page.getByTestId(`etf-delete-${directa.id}`).click(); // la conferma è accettata dal gestore dei dialog
+    await expect(page.getByTestId('etf-group-row')).toHaveCount(2);
+    await page.getByTestId('etf-view-operations').click();
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(3);
+    expect((await call<Ov>('getEtfOverview')).recap.count).toBe(2);
+  });
+
+  test('filtro Data e ricerca restringono recap, posizioni e operazioni', async () => {
+    const filter = page.getByTestId('period-filter');
+    const search = page.getByTestId('search-input');
+    await filter.getByLabel('Filtro').selectOption('year');
+    await filter.getByLabel('Anno').selectOption(String(new Date().getFullYear() + 1));
+    await expect(page.getByTestId('etf-positions-empty')).toBeVisible();
+    await expect(page.getByTestId('etf-recap-count')).toHaveText('0');
+    await filter.getByLabel('Anno').selectOption(String(new Date().getFullYear()));
+    await expect(page.getByTestId('etf-recap-count')).toHaveText('2');
+    await filter.getByLabel('Filtro').selectOption('all');
+
+    await search.fill('vanguard'); // strumento
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(1);
+    await expect(page.getByTestId('etf-position-row')).toHaveCount(1);
+    await expect(page.getByTestId('etf-recap-count')).toHaveText('1');
+    await expect(page.getByTestId('etf-recap-quantity')).toHaveText('20');
+    await expect(page.getByTestId('etf-search-count')).toHaveText('1 operazione trovata per «vanguard»');
+    await search.fill('VENDITA'); // tipo di operazione, senza maiuscole
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(1);
+    await search.fill('degiro vanguard'); // più parole in AND
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(1);
+    await search.fill('IE00B4L5Y983'); // ISIN
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(2);
+    const [y, m, d] = today.split('-');
+    await search.fill(`${d}/${m}/${y} directa`);
+    await expect(page.getByTestId('etf-search-count')).toContainText('Nessun risultato'); // la Directa è stata eliminata
+    await page.getByTestId('search-clear').click();
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(3);
+    await expect(page.getByTestId('etf-search-count')).toHaveCount(0);
+  });
+
+  test('Esporta CSV segue la vista scelta, il filtro e la ricerca', async () => {
+    const out = join(tmpDir, 'etf.csv');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog;
+    }, out);
+
+    await page.getByTestId('etf-export').click();
+    await expect(page.getByTestId('etf-info')).toContainText('CSV salvato: 3 righe');
+    let [head, ...lines] = readFileSync(out, 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(head).toBe('id,data_operazione,operazione,broker,titolo,isin,prezzo,quantita,sub_totale,cambio,commissione,totale,tags');
+    expect(lines).toHaveLength(3);
+
+    await page.getByTestId('search-input').fill('vanguard');
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(1); // l'esportazione usa ciò che si vede
+    await page.getByTestId('etf-export').click();
+    await expect(page.getByTestId('etf-info')).toContainText('CSV salvato: 1 riga');
+    [head, ...lines] = readFileSync(out, 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('Vanguard FTSE All-World');
+
+    await page.getByTestId('search-clear').click();
+    await expect(page.getByTestId('etf-operation-row')).toHaveCount(3);
+    await page.getByTestId('etf-view-groups').click();
+    await page.getByTestId('etf-export').click();
+    await expect(page.getByTestId('etf-info')).toContainText('CSV salvato: 2 righe');
+    [head, ...lines] = readFileSync(out, 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(head).toBe('isin,titolo,broker,tags,quantita,investito,commissioni,prezzo_medio,prezzo,data_prezzo,stato_prezzo,valore,pl,pl_percentuale,operazioni');
+    expect(lines).toHaveLength(2);
+    await page.getByTestId('etf-view-operations').click();
+  });
+
+  test('le colonne della tabella delle posizioni si ordinano; la tabella ha l\'altezza di 10 righe', async () => {
+    await page.getByTestId('etf-positions').getByTestId('sort-quantity').click();
+    const qty = await page.getByTestId('etf-position-quantity').allInnerTexts();
+    expect(qty.map(Number)).toEqual([...qty.map(Number)].sort((a, b) => a - b));
+    await page.getByTestId('etf-positions').getByTestId('sort-quantity').click();
+    const desc = (await page.getByTestId('etf-position-quantity').allInnerTexts()).map(Number);
+    expect(desc).toEqual([...desc].sort((a, b) => b - a));
+    await expect(page.getByTestId('etf-positions').locator('.table-scroll')).toBeVisible();
+    await expect(page.getByTestId('etf-operations').locator('.table-scroll')).toBeVisible();
+  });
+});
+
 test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei default)', () => {
   let app2: ElectronApplication;
   let page2: Page;
@@ -846,7 +1201,7 @@ test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei defau
     await app2.close();
   });
 
-  const nav2 = (label: string) => page2.getByTestId('nav').getByRole('button', { name: label, exact: true }).click();
+  const nav2 = (label: string) => navTo(page2, label);
 
   test('importo i CSV di gruppi e categorie: i gruppi sono classificati e i form mostrano le categorie giuste', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mybudgets-csv-'));
@@ -976,6 +1331,7 @@ test.describe('accesso, registrazione e separazione dei dati', () => {
     const l = await callOn<{ categories: { id: number; groupName: string }[] }>(win, 'getLookups');
     const cat = l.categories.find((c) => c.groupName === 'Expense')!;
     await callOn(win, 'createEntity', 'expense', { date: today, name: 'Spesa di Mario', categoryID: cat.id, accountID: acc.id, amount: 12, currency: 'EUR' });
+    await callOn(win, 'createEtfOperation', { data_operazione: today, operazione: 'ACQUISTO', titolo: 'ETF di Mario', isin: 'IE00B4L5Y983', prezzo: 100, quantita: 3, commissione: 1 });
     await win.getByTestId('logout-button').click();
     await expect(win.getByTestId('auth-page')).toBeVisible();
     await expect(win.getByTestId('nav')).toHaveCount(0);
@@ -1017,6 +1373,11 @@ test.describe('accesso, registrazione e separazione dei dati', () => {
       await expect(win.getByTestId(label === 'Spese' ? 'manager-expense' : 'manager-account')).not.toContainText('di Mario');
       await expect(win.getByTestId(label === 'Spese' ? 'manager-expense' : 'manager-account')).toContainText('Nessun elemento');
     }
+    // anche le operazioni ETF sono per utente
+    expect((await callOn<{ operations: unknown[]; recap: { count: number } }>(win, 'getEtfOverview')).operations).toEqual([]);
+    await navTo(win, 'ETF');
+    await expect(win.getByTestId('etf-positions-empty')).toBeVisible();
+    await expect(win.getByTestId('etf-recap-count')).toHaveText('0');
     // le categorie, invece, sono comuni a tutti
     expect((await callOn<{ categories: unknown[] }>(win, 'getLookups')).categories).toHaveLength(29);
     await win.getByTestId('logout-button').click();
@@ -1148,12 +1509,17 @@ test.describe('account esistenti senza password (database di una versione preced
     // Prepara un database «0.3.0»: utente 3 senza password, con un conto e una spesa
     const dbFile = join(dir, 'legacy.sqlite');
     const db = SqliteDatabase.open(dbFile);
-    await runMigrations(db, SQLITE_MIGRATIONS);
+    // schema della 0.6.0 (fino alla migrazione 4): l'app, avviandosi, applica la migrazione 5 (ETF per utente)
+    await runMigrations(db, SQLITE_MIGRATIONS.filter((m) => m.version < 5));
     await db.execute("INSERT INTO `user` (`id`,`username`,`fullname`,`email`,`password`,`role`) VALUES (3,'utente3','Utente locale','utente3@localhost','','admin')");
     await db.execute("INSERT INTO `categorygroup` (`id`,`name`,`type`) VALUES (1,'Storico','EXPENSE')");
     await db.execute("INSERT INTO `category` (`id`,`groupID`,`name`) VALUES (1,1,'Vecchia categoria')");
     await db.execute("INSERT INTO `account` (`id`,`userID`,`name`,`currency`) VALUES (1,3,'Conto storico','EUR')");
     await db.execute("INSERT INTO `expense` (`userID`,`categoryID`,`accountID`,`name`,`date`,`amount`,`currency`) VALUES (3,1,1,'Spesa storica',?,5,'EUR')", [today]);
+    // operazioni ETF e prezzi della vecchia versione: senza proprietario, e con la tabella duplicata etf_prices
+    await db.execute("INSERT INTO `etf` (`data_operazione`,`operazione`,`broker`,`titolo`,`isin`,`prezzo`,`quantita`,`sub_totale`,`commissione`,`totale`) VALUES ('2025-05-10','ACQUISTO','DEGIRO','ETF storico','IE00B4L5Y983',50,4,200,1,201)");
+    await db.execute("INSERT INTO `etf_price` (`isin`,`price`,`price_date`,`symbol`) VALUES ('IE00B4L5Y983', 55, '2026-11-10', 'SWDA.MI')");
+    await db.execute("INSERT INTO `etf_prices` (`isin`,`last_price`,`last_price_date`) VALUES ('IE00B4L5Y983', 54, '2026-11-01')");
     await db.close();
     ({ instance: inst, win } = await launchApp(dir, { dbFile }));
   });
@@ -1189,6 +1555,26 @@ test.describe('account esistenti senza password (database di una versione preced
     await win.getByTestId('login-password').fill('Nuova1234');
     await win.getByTestId('login-submit').click();
     await expect(win.getByTestId('current-user')).toContainText('utente3');
+  });
+
+  test('le operazioni ETF della vecchia versione passano all\'utente 3; etf_prices non esiste più', async () => {
+    await navTo(win, 'ETF');
+    await expect(win.getByTestId('etf-position-row')).toHaveCount(1);
+    const row = win.getByTestId('etf-position-row');
+    await expect(row).toContainText('ETF storico');
+    await expect(row).toContainText('SWDA.MI'); // il ticker salvato in etf_price.symbol
+    await expect(row.getByTestId('etf-position-quantity')).toHaveText('4');
+    await expect(row.getByTestId('etf-position-invested')).toContainText('201,00');
+    await expect(row.getByTestId('etf-position-price')).toContainText('55,00');
+    await expect(win.getByTestId('etf-recap-count')).toHaveText('1');
+
+    const copy = new BetterSqlite3(join(dir, 'legacy.sqlite'), { readonly: true });
+    const columns = (copy.prepare("PRAGMA table_info('etf')").all() as { name: string }[]).map((c) => c.name);
+    const tables = (copy.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => t.name);
+    expect(columns).toContain('userID');
+    expect(tables).not.toContain('etf_prices');
+    expect((copy.prepare('SELECT userID FROM etf').get() as { userID: number }).userID).toBe(3);
+    copy.close();
   });
 
   test('i dati di default non si sovrappongono a categorie già presenti', async () => {

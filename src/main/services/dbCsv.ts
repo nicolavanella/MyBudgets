@@ -6,7 +6,7 @@ import { IMPORT_TABLES, type ColumnKind, type ImportTable } from '../db/schema';
 import { DomainError, validationError } from '../errors';
 import { isValidIsoDate } from '../repositories/crudRepository';
 import { parseCsv, stringifyCsv } from './csv';
-import { replaceTables, type RowData } from './tableReplace';
+import { replaceTables, type ReplaceOptions, type RowData } from './tableReplace';
 
 const MAX_ERRORS = 20;
 
@@ -151,7 +151,7 @@ export function inspectDatabaseCsv(files: CsvFile[]): DatabaseCsvInspection {
  * scrive in un'unica transazione. Vedi `replaceTables` per i controlli
  * sulle dipendenze tra tabelle.
  */
-export async function importDatabaseCsv(db: Database, files: CsvFile[], tables: string[]): Promise<DatabaseImportResult> {
+export async function importDatabaseCsv(db: Database, files: CsvFile[], tables: string[], options: ReplaceOptions = {}): Promise<DatabaseImportResult> {
   if (!Array.isArray(tables) || tables.length === 0) throw validationError('Seleziona almeno una tabella da importare');
   const plan = new Map<string, RowData[]>();
   const problems: string[] = [];
@@ -172,6 +172,6 @@ export async function importDatabaseCsv(db: Database, files: CsvFile[], tables: 
     throw new DomainError('IMPORT', `Importazione annullata, nessun dato modificato:\n${problems.slice(0, MAX_ERRORS).join('\n')}`);
   }
 
-  const counts = await db.transaction((tx) => replaceTables(tx, plan));
+  const counts = await db.transaction((tx) => replaceTables(tx, plan, options));
   return { tables: counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
 }

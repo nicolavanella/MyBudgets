@@ -2,6 +2,40 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.7.0] — 2026-12-01
+
+Sezione ETF (passo 1): replica dei meccanismi dell'app PHP, con le operazioni per utente.
+
+### Aggiunto
+- **Pagina ETF** (F29), dal sottomenu «Investimenti ▾ → ETF»: recap (Num ETF, Quantità, Capitale investito, Valore attuale), tabella delle posizioni (ISIN / Strumento, Q.tà, Broker, Tags, Investito, Valore, Prezzo e Data quotazione, P/L), operazioni con switch tra elenco e vista raggruppata (operazioni espandibili), pulsanti «Nuova operazione», «Aggiorna prezzi» ed «Esporta CSV», filtro Data (predefinito Tutto) e barra di ricerca.
+- **Aggiorna prezzi**: anteprima da Yahoo Finance con ticker, prezzo e data modificabili, esito per ogni ETF, «Riprova con questi ticker», salvataggio selettivo e inserimento manuale. Il ticker si salva in `etf_price.symbol`; per 9 ISIN c'è un suggerimento iniziale (dai ticker di `updateEtfPrices.php`).
+- Inserimento, modifica ed eliminazione delle operazioni, con totali calcolati nel processo principale e validazione dell'ISIN.
+- **Sottomenu di navigazione** accessibile da tastiera (frecce, Invio, Esc).
+- Esportazione CSV delle operazioni o dei gruppi (secondo la vista), con filtro e ricerca.
+- Migrazione n. 5 dello schema e 79 nuovi test unitari/integrazione e 13 nuovi scenari end-to-end (inclusi un server Yahoo finto e l'aggiornamento da un database della 0.6.0).
+
+### Modificato
+- **Le operazioni ETF appartengono a un utente** (`etf.userID`): ognuno vede e modifica solo le proprie. Le esistenti vanno all'utente 3 (o al primo amministratore / primo utente).
+- `etf_price`: prezzo e data diventano facoltativi, così si può salvare il ticker prima della prima quotazione.
+- Importazioni da MySQL e da CSV: le operazioni ETF senza `userID` vanno all'utente che importa (se presente), altrimenti all'utente 3, altrimenti al primo utente.
+- Esportazione/importazione del database: 16 tabelle (senza `etf_prices`).
+- **Vendite**: riducono quantità e investito (come etf.php). Il totale di una vendita è importo − commissione (netto incassato); nel PHP la commissione si sommava.
+- La colonna delle azioni delle tabelle larghe resta visibile a destra durante lo scorrimento orizzontale.
+
+### Rimosso
+- La tabella duplicata **`etf_prices`** (e i suoi dati): fa fede `etf_price`.
+
+### Motivazioni
+- Le tre pagine PHP avevano regole diverse (vendite ignorate o sottratte, due tabelle prezzi, mappe di ticker discordanti): una sola pagina con regole esplicite e testate.
+- Con più utenti le operazioni ETF non devono essere condivise.
+- Il ticker nel database permette di aggiungere nuovi ETF senza modificare il codice.
+
+### Impatto
+- **Migrazione automatica** al primo avvio: se avevi dati ETF restano all'utente 3; le quotazioni di `etf_prices` non si recuperano (usa «Aggiorna prezzi»).
+- I valori dei gruppi con vendite possono differire da `etf2.php`, che le ignorava.
+- Il programma contatta Yahoo Finance solo quando clicchi «Aggiorna prezzi»; il servizio non è ufficiale e può non rispondere (i prezzi si possono inserire a mano).
+- Non incluso (passo 2, da analizzare insieme): costo medio con profitti realizzati, conversione di valuta, storico prezzi, riordino delle tabelle, pagina «live» di etf3.php.
+
 ## [0.6.0] — 2026-11-13
 
 Colori dai gruppi, ricerca, mesi della media, ordine per id e nuovo Recap.

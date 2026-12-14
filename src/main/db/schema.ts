@@ -291,6 +291,62 @@ export const SQLITE_MIGRATIONS: Migration[] = [
       'CREATE INDEX `idx_auth_session_user` ON `auth_session`(`userID`)',
     ],
   },
+  {
+    version: 5,
+    name: 'ETF per utente, prezzi con ticker opzionale, eliminata etf_prices',
+    statements: [
+      // Le operazioni ETF diventano per-utente. Se esistono operazioni ma nessun utente (database importato
+      // senza utenti) si crea l'account segnaposto «utente3», reclamabile come per le versioni precedenti.
+      `INSERT INTO \`user\` (\`id\`, \`username\`, \`fullname\`, \`email\`, \`password\`, \`role\`)
+       SELECT 3, 'utente3', 'Utente locale', 'utente3@localhost', '', 'admin'
+       WHERE NOT EXISTS (SELECT 1 FROM \`user\`) AND EXISTS (SELECT 1 FROM \`etf\`)`,
+      `CREATE TABLE \`etf_new\` (
+        \`id\` INTEGER PRIMARY KEY AUTOINCREMENT,
+        \`userID\` INTEGER NOT NULL REFERENCES \`user\`(\`id\`) ON DELETE CASCADE,
+        \`data_operazione\` TEXT NOT NULL,
+        \`operazione\` TEXT NOT NULL CHECK (\`operazione\` IN ('ACQUISTO','VENDITA')),
+        \`broker\` TEXT NOT NULL DEFAULT 'DEGIRO',
+        \`titolo\` TEXT NOT NULL,
+        \`isin\` TEXT NOT NULL,
+        \`prezzo\` REAL NOT NULL,
+        \`quantita\` REAL NOT NULL,
+        \`sub_totale\` REAL NOT NULL,
+        \`cambio\` REAL,
+        \`commissione\` REAL DEFAULT 0,
+        \`totale\` REAL NOT NULL,
+        \`tags\` TEXT
+      )`,
+      // Le operazioni esistenti vanno all'utente 3 se c'è, altrimenti al primo amministratore, altrimenti al primo utente.
+      `INSERT INTO \`etf_new\` (\`id\`,\`userID\`,\`data_operazione\`,\`operazione\`,\`broker\`,\`titolo\`,\`isin\`,\`prezzo\`,\`quantita\`,\`sub_totale\`,\`cambio\`,\`commissione\`,\`totale\`,\`tags\`)
+       SELECT \`id\`,
+         COALESCE(
+           (SELECT \`id\` FROM \`user\` WHERE \`id\` = 3),
+           (SELECT \`id\` FROM \`user\` WHERE lower(trim(\`role\`)) = 'admin' ORDER BY \`id\` LIMIT 1),
+           (SELECT MIN(\`id\`) FROM \`user\`)
+         ),
+         \`data_operazione\`,\`operazione\`,\`broker\`,\`titolo\`,\`isin\`,\`prezzo\`,\`quantita\`,\`sub_totale\`,\`cambio\`,\`commissione\`,\`totale\`,\`tags\`
+       FROM \`etf\``,
+      'DROP TABLE `etf`',
+      'ALTER TABLE `etf_new` RENAME TO `etf`',
+      'CREATE INDEX `idx_etf_isin` ON `etf`(`isin`)',
+      'CREATE INDEX `idx_etf_user_date` ON `etf`(`userID`, `data_operazione`)',
+      // Prezzi: `price` e `price_date` diventano facoltativi, così il ticker (`symbol`) si può salvare prima della prima quotazione.
+      `CREATE TABLE \`etf_price_new\` (
+        \`isin\` TEXT PRIMARY KEY,
+        \`price\` REAL,
+        \`price_date\` TEXT,
+        \`currency\` TEXT,
+        \`symbol\` TEXT,
+        \`exchange\` TEXT,
+        \`updated_at\` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      'INSERT INTO `etf_price_new` (`isin`,`price`,`price_date`,`currency`,`symbol`,`exchange`,`updated_at`) SELECT `isin`,`price`,`price_date`,`currency`,`symbol`,`exchange`,`updated_at` FROM `etf_price`',
+      'DROP TABLE `etf_price`',
+      'ALTER TABLE `etf_price_new` RENAME TO `etf_price`',
+      // Tabella duplicata di etf_price: eliminata.
+      'DROP TABLE IF EXISTS `etf_prices`',
+    ],
+  },
 ];
 
 export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';
@@ -341,9 +397,8 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'wealth', columns: cols('userID:i year:i amount:r min_amount:r max_amount:r moved_money:r created_at:t updated_at:t') },
   { table: 'transaction', columns: cols('id:i userID:i type categoryID:i name description transactionDate:d currency referenceID:i createdAt:t modifiedAt:t') },
   { table: 'transactionentry', columns: cols('id:i transactionID:i accountID:i amount:r entryType createdAt:t') },
-  { table: 'etf', columns: cols('id:i data_operazione:d operazione broker titolo isin prezzo:r quantita:r sub_totale:r cambio:r commissione:r totale:r tags') },
+  { table: 'etf', columns: cols('id:i userID:i? data_operazione:d operazione broker titolo isin prezzo:r quantita:r sub_totale:r cambio:r commissione:r totale:r tags') },
   { table: 'etf_price', columns: cols('isin price:r price_date:d currency symbol exchange updated_at:t') },
-  { table: 'etf_prices', columns: cols('isin last_price:r last_price_date:d') },
 ];
 
 export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
@@ -354,7 +409,7 @@ export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
  * sostituire anche queste farebbe perdere dati non richiesti: l'importazione lo impedisce.
  */
 export const CASCADE_DEPENDENTS: Record<string, string[]> = {
-  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry'],
+  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry', 'etf'],
   categorygroup: ['category'],
   transaction: ['transactionentry'],
 };

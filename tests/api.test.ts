@@ -145,7 +145,7 @@ describe('accesso richiesto (F20)', () => {
     // dopo il login gli stessi metodi funzionano
     session.setUser(f.userId);
     expect((await locked.listEntities('account')).length).toBe(2);
-    expect((await locked.listDatabaseTables()).length).toBe(17);
+    expect((await locked.listDatabaseTables()).length).toBe(16);
     session.clear();
     await expect(locked.listDatabaseTables()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
   });
@@ -210,7 +210,7 @@ describe('funzioni riservate agli amministratori (F25)', () => {
       await expect(call(as, name, ...ARGS[name]), name).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Funzione riservata agli amministratori' });
     }
     current = f.userId; // utente 3: amministratore
-    expect(await call(as, 'listDatabaseTables')).toHaveLength(17);
+    expect(await call(as, 'listDatabaseTables')).toHaveLength(16);
     expect((await call(as, 'exportDatabaseCsv', ['account'])) as { files: unknown[] }).toMatchObject({ files: [expect.anything()] });
     expect(await call(as, 'getBackupSettings')).toMatchObject({ folder: null, enabled: false });
     await call(as, 'saveBackupSettings', { folder, enabled: true });
@@ -233,7 +233,7 @@ describe('funzioni riservate agli amministratori (F25)', () => {
   it('senza alcun amministratore nel database le funzioni sono aperte a tutti', async () => {
     const as = createApi({ db: f.db, userContext: ctx, appVersion: '0', dbPath: '', now }); // fixture: ruoli «user»
     current = f.otherUserId;
-    expect(await as.listDatabaseTables()).toHaveLength(17);
+    expect(await as.listDatabaseTables()).toHaveLength(16);
   });
 
   it('senza servizio di backup i metodi lo dicono chiaramente', async () => {

@@ -31,7 +31,7 @@ describe('elenco ed esportazione del database in CSV (F18)', () => {
     await insertExpense(f.db, f, { date: '2026-10-01', amount: 1, categoryID: f.catExtra });
     const list = await listDatabaseTables(f.db);
     expect(list.map((t) => t.table)).toEqual(IMPORT_TABLES.map((t) => t.table));
-    expect(list).toHaveLength(17);
+    expect(list).toHaveLength(16);
     expect(list.find((t) => t.table === 'user')!.rows).toBe(2);
     expect(list.find((t) => t.table === 'expense')!.rows).toBe(1);
     expect(list.find((t) => t.table === 'etf')!.rows).toBe(0);
@@ -139,7 +139,7 @@ describe('importazione dei CSV (F18)', () => {
     await f.db.execute("INSERT INTO `wealth` (`userID`,`year`,`amount`,`min_amount`,`max_amount`) VALUES (3, 2026, 100, 90, 110.25)");
     const all = IMPORT_TABLES.map((t) => t.table);
     const { files } = await exportDatabaseCsv(f.db, all);
-    expect(files).toHaveLength(17);
+    expect(files).toHaveLength(16);
 
     const target = await emptyDb();
     const res = await importDatabaseCsv(target, files, all);

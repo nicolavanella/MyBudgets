@@ -1,7 +1,7 @@
 # SPEC — myBudgets (versione Electron)
 
-**Versione specifiche:** 0.8 — allineata al rilascio 0.6.0 dell'app
-**Data:** 2026-11-13
+**Versione specifiche:** 0.9 — allineata al rilascio 0.7.0 dell'app
+**Data:** 2026-12-01
 
 ## 1. Obiettivo
 Replicare in un'app desktop Electron le funzionalità dell'app PHP (myBudgets-PHP),
@@ -9,6 +9,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 
 - **Fase 1 (rilascio 0.1.0, completata):** parità funzionale (escluso ETF) + CRUD completo.
 - **Rilascio 0.2.0:** leggibilità delle tabelle, tema chiaro/scuro, esportazione CSV delle entità.
+- **Rilascio 0.7.0:** sezione ETF (passo 1: replica dei meccanismi dell'app PHP), con le operazioni ETF per utente.
 - **Rilascio 0.6.0:** colori dei grafici dai gruppi di categorie, ricerca in Spese/Entrate/Risparmi/Investimenti, mesi della media nei riepiloghi, ordine per id delle categorie, nuovo Recap (Investimenti = investito, colonna Profitti), filtro anni a 10 anni.
 - **Rilascio 0.5.0:** profilo utente e cambio password, backup automatico alla chiusura, funzioni sull'intero database riservate agli amministratori, API non deprecate di Electron per «Resta connesso».
 - **Rilascio 0.4.0:** accesso e registrazione utenti, dati di default al primo avvio, build e installer per Windows (NSIS), macOS e Linux.
@@ -52,22 +53,25 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F26 | Ricerca, mesi della media, ordine per id | — (nuovo, 0.6.0) | **Ricerca** in Spese, Entrate, Risparmi e Investimenti, subito dopo i filtri Mese/Anno: testo libero, tutte le parole devono comparire (anche in campi diversi), senza distinguere maiuscole e accenti, nei campi Nome, Descrizione, Categoria, Data, Conto e Tag (i tag esistono solo in Spese ed Entrate). La data si cerca come appare (`05/11/2026`, `5/11/2026`, `11/2026`) o in formato ISO (`2026-11`). Si combina con il periodo e restringe **tabella, totale, riepiloghi, grafici ed esportazione CSV**; il grafico delle Entrate per anno resta su tutti gli anni ma segue la ricerca. Con una ricerca i **mesi della media** restano quelli del periodo (non delle sole righe trovate). **Mesi della media** mostrati nella riga «Totale» di «Per categoria» e «Per priorità» (come nel PHP: «1 mese», «11 mesi»). **Ordine per id** (ordine originale della tabella `category`) in «Per categoria», in Anagrafiche (categorie e gruppi) e nei menu categoria dei form. **Filtro Anno**: da 10 anni fa a un anno nel futuro | ✅ |
 | F27 | Colori dei grafici dai gruppi | — (nuovo, 0.6.0) | I grafici usano `categorygroup.color`: **Home** e **Recap** colorano le serie Entrate/Spese/Risparmi/Investimenti con il colore del primo gruppo (per id) di quel tipo (ripiego sui colori predefiniti se manca o non è valido). **Spese per categoria**: ogni barra ha il colore del gruppo della categoria; le categorie «extra» (priorità ≠ 0) usano un rosso più scuro derivato dallo stesso colore (più scuro al crescere della priorità), con legenda Principali/Extra. **Entrate per anno e categoria**: le categorie dello stesso gruppo hanno sfumature diverse del colore del gruppo (in ordine di id). Il colore di un gruppo si modifica in Anagrafiche e deve essere nel formato `#RRGGBB` (validato) | ✅ |
 
+| F29 | Sezione ETF | `etf.php`, `etf2.php`, `etf3.php`, `addEtf.php`, `updateEtfPrices.php` | Pagina **ETF** raggiungibile dal sottomenu «Investimenti ▾ → ETF» (clic o tastiera). **Filtro Data** (Mese/Anno/Tutto, **predefinito Tutto**) e **ricerca** (strumento, ISIN, broker, tag, tipo di operazione, data) restringono recap, posizioni, operazioni ed esportazione. **Recap**: Num ETF (ISIN distinti con quantità > 0), Quantità, Capitale investito, Valore attuale. **Posizioni** (tabella aggregata, ordinabile): raggruppate per ISIN + broker + tag (come etf.php), solo posizioni aperte (quantità > 0), colonne ISIN / Strumento, Q.tà, Broker, Tags, Investito, Valore, Prezzo e Data quotazione, P/L (con %). **Operazioni** con uno switch: elenco delle operazioni (etf2.php) oppure vista *Raggruppate* con le operazioni espandibili (etf.php). **Pulsanti**: «Nuova operazione» (form con ISIN in maiuscolo, suggerimenti da strumenti/broker noti, anteprima di subtotale e totale; modifica ed eliminazione anche dalle viste), «Aggiorna prezzi», «Esporta CSV» (della vista attiva: operazioni oppure gruppi). **Regole di calcolo**: quantità = acquistate − vendute; investito = totale degli acquisti − totale delle vendite; prezzo medio = investito / quantità; valore = quantità × prezzo; P/L = valore − investito, P/L % su investito. Il **totale** si calcola nel processo principale: acquisto = prezzo × quantità + commissione; **vendita = prezzo × quantità − commissione** (netto incassato; nel PHP la commissione si sommava anche alle vendite, le vendite già salvate non cambiano). **Prezzi**: ultima quotazione di `etf_price`; se manca si usa il prezzo medio e la posizione è «stimata»; oltre 7 giorni è «vecchia». **Aggiorna prezzi**: anteprima da Yahoo Finance (endpoint non ufficiale) per ogni ETF posseduto, con ticker, prezzo e data modificabili, esito per riga, «Riprova con questi ticker» e salvataggio selettivo; il ticker confermato si salva in `etf_price.symbol` (suggerimento iniziale dai 9 ticker di `updateEtfPrices.php`); un prezzo si può anche inserire a mano. I prezzi sono **comuni a tutti gli utenti**; ogni utente salva solo ISIN che possiede | ✅ |
+
 ### 2.2 Fuori ambito (rimandato)
-- Sezione ETF (`etf*.php`, `addEtf.php`, `updateEtfPrices.php`, `testYahoo.php`, `prezzi_storici.json`).
-  Le tabelle `etf`, `etf_price`, `etf_prices` sono create e importate da MySQL, senza interfaccia.
+- **ETF, passo 2** (da analizzare insieme): gestione corretta del costo medio con profitti realizzati separati, conversione di valuta (oggi tutti gli importi si considerano in euro e `cambio` è solo un'informazione), storico dei prezzi (`prezzi_storici.json`), riordino e ridenominazione delle tabelle (colonne in italiano), pagina «live» di etf3.php.
 - Recupero password, avatar, gestione dei ruoli (promuovere/declassare utenti), ripristino da backup dall'interfaccia, cifratura dei backup, aggiornamenti automatici, pulsante «Ripristina i dati di default».
 - Tabelle `transaction` / `transactionentry` (partita doppia, quasi inutilizzate nell'app PHP): create e importate, senza interfaccia.
 
 ## 3. Modello dati
 Schema SQLite v1 = replica del dump MySQL `Dump20261001` (stessi nomi di tabelle e colonne):
 `user`, `account`, `accounttransfer`, `category`, `categorygroup`, `currency`, `expense`, `income`,
-`investment`, `saving`, `payers`, `wealth`, `transaction`, `transactionentry`, `etf`, `etf_price`, `etf_prices`
+`investment`, `saving`, `payers`, `wealth`, `transaction`, `transactionentry`, `etf`, `etf_price`
+(dalla 0.7.0 `etf` ha `userID`, come le altre tabelle; `etf_price` ha `price` e `price_date` facoltativi per poter salvare il ticker prima della prima quotazione; `etf_prices`, duplicata di `etf_price`, è stata **eliminata**)
 + `schema_migrations` (stato delle migrazioni), `app_settings` (marcatori interni, es. default già caricati) e `auth_session` (sessioni «Resta connesso»: solo l'hash SHA-256 del token). Le ultime tre non fanno parte di esportazione/importazione del database.
 
 Conversioni di tipo: DECIMAL→REAL (importi arrotondati a 2 decimali in scrittura e in lettura),
 date/datetime→TEXT ('AAAA-MM-GG[ HH:MM:SS]'), tinyint(1)→INTEGER, ENUM→TEXT con CHECK.
 Le chiavi esterne sono attive e identiche al dump. `modifiedAt` è aggiornato dal codice (SQLite non ha ON UPDATE).
 Le impostazioni del backup (`backup.folder`, `backup.enabled`, `backup.last`) stanno in `app_settings`.
+Migrazione 5 (0.7.0): `etf` ricostruita con `userID NOT NULL` (chiave esterna con cancellazione a cascata) — le operazioni esistenti vanno all'utente 3 se esiste, altrimenti al primo amministratore, altrimenti al primo utente; se esistono operazioni ma nessun utente si crea l'account segnaposto «utente3» (reclamabile); `etf_price` ricostruita con prezzo e data facoltativi; `etf_prices` eliminata.
 Migrazione 2: valute di base (EUR, USD, GBP, CHF).
 Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INVESTMENT, ANY; default ANY) con classificazione dei gruppi esistenti. Il vecchio DB MySQL non ha questa colonna: l'importazione la deduce con la stessa regola.
 
@@ -78,7 +82,12 @@ Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INV
 | 2 | Query per interpolazione di stringhe | Corretto: solo query parametrizzate |
 | 3 | Credenziali DB in chiaro | Corretto: MySQL solo per l'import, credenziali inserite a runtime e mai salvate |
 | 4 | Nessuna modifica/cancellazione | Gestito da F10 |
-| 5–10 | Tabelle/pagine ETF duplicate, colonne in italiano, Yahoo non ufficiale | Rimandato (ETF) |
+| 5 | `etf_price` / `etf_prices` duplicate (due pagine leggevano tabelle diverse) | **Risolta in 0.7.0**: si usa solo `etf_price`; `etf_prices` è stata eliminata |
+| 8 | Tre versioni della pagina ETF (`etf`, `etf2`, `etf3`) con regole diverse | **Consolidate in 0.7.0** in un'unica pagina: posizioni (etf2/etf3), operazioni (etf2) e vista raggruppata (etf), con le vendite trattate come in etf.php |
+| 9 | Colonne ETF in italiano | Mantenute (passo 2) |
+| 10 | Yahoo Finance non ufficiale; mappa ISIN→ticker scritta nel codice e discordante tra `etf3.php` e `updateEtfPrices.php` | **0.7.0**: Yahoo resta (anteprima modificabile, errori per riga, prezzo manuale); il ticker si salva in `etf_price.symbol` (suggerimenti dai 9 di `updateEtfPrices.php`) |
+| 15 | `etf2.php` ignorava le vendite; `etf.php` le sottraeva; `addEtf.php` sommava la commissione anche alle vendite | **0.7.0**: vendite sottratte (etf.php); totale di vendita = importo − commissione. Il costo medio corretto è rimandato al passo 2 |
+| 16 | Le operazioni ETF non avevano proprietario | **0.7.0**: `etf.userID`, come le altre tabelle |
 | 6 | `transaction`/`transactionentry` inutilizzate | Schema mantenuto, nessuna UI |
 | 7 | FK mancanti (`payers.userID`, `income/saving/investment.categoryID`, `income.payerID`) | **Decisione presa:** schema identico al dump (nessuna FK aggiunta); i controlli di esistenza sono fatti dal codice in scrittura. Da rivalutare in Fase 2 |
 | 11 | Import CSV: `Id` usato come `userID`, colonne per posizione | Corretto: colonne per nome, `Id`/`userID` ignorati, tutto-o-niente |
@@ -124,6 +133,13 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 - Non c'è conversione di valuta (come nell'app PHP): i totali sommano gli importi indipendentemente dalla valuta.
 - Il passaggio di SQLite → MySQL come database principale non è ancora disponibile (serve uno schema MySQL e le migrazioni per il dialetto MySQL); l'architettura lo prevede.
 
+### Note di 0.7.0
+- **Aggiornamento da 0.6.0**: la migrazione 5 è automatica (vedi §3). Se avevi operazioni ETF, restano visibili all'utente 3 (o al primo amministratore). `etf_prices` viene eliminata: le sue quotazioni non si recuperano (le due tabelle erano duplicate; fa fede `etf_price`).
+- **Importazioni**: le operazioni ETF senza `userID` (database MySQL del PHP, vecchi CSV) vengono assegnate all'utente che importa se esiste tra gli utenti importati, altrimenti all'utente 3, altrimenti al primo utente. L'esportazione CSV del database ora ha 16 tabelle (senza `etf_prices`) e `etf.csv` contiene `userID`.
+- **Posizioni aperte**: la tabella aggregata mostra solo i gruppi con quantità > 0; le posizioni chiuse e le vendite senza gli acquisti nel periodo restano nelle operazioni e nella vista «Raggruppate». Con un filtro di periodo il «capitale investito» è quello delle sole operazioni del periodo.
+- **Rete**: il programma contatta Yahoo Finance solo quando si clicca «Aggiorna prezzi». Per i test l'indirizzo si può sostituire con la variabile d'ambiente `MYBUDGETS_YAHOO_BASE` (non serve in uso normale).
+- La colonna delle azioni (✎ 🗑) delle tabelle che scorrono in orizzontale resta fissa a destra.
+
 ### Note di 0.6.0
 - **Aggiornamento da 0.5.0:** nessuna migrazione dei dati. Cambiano solo l'ordine delle categorie (ora per id) e i colori dei grafici.
 - I gruppi di categorie senza colore (o di tipo «Generico» senza colore) usano i colori predefiniti del loro tipo o un grigio neutro nel grafico delle Spese.
@@ -152,6 +168,8 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 ### Note di 0.2.0
 - L'altezza a 10 righe vale per tutte le tabelle generate dall'app (Entrate, Spese, Risparmi, Investimenti, Conti, Trasferimenti, Anagrafiche) più Recap e Patrimonio; la tabella dei movimenti di un conto e le tabelle di riepilogo non sono limitate.
 - Il tema è una preferenza della finestra (localStorage), non dei dati: non dipende dall'utente.
+
+- **ETF**: i prezzi vengono da un servizio non ufficiale (può cambiare o limitare le richieste); tutti gli importi si considerano in euro (nessuna conversione di valuta: `cambio` è solo un'informazione); non c'è il costo medio con profitti realizzati (una vendita riduce l'investito del suo totale netto); il valore delle posizioni senza quotazione usa il prezzo medio di acquisto.
 
 ## 8. Vincoli
 - Interfaccia e messaggi in italiano.

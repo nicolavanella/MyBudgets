@@ -26,6 +26,12 @@ Home, Entrate, Spese, Risparmi, Investimenti, Conti (con movimenti e trasferimen
 - **Impostazioni → Esporta/Importa database (CSV)**: un file CSV per tabella in una cartella, con scelta delle tabelle.
 - Le tabelle mostrano al massimo 10 righe, poi scorrono.
 
+## ETF
+Dal menu **Investimenti ▾ → ETF**: recap, posizioni aperte (per ISIN, broker e tag), operazioni (elenco o raggruppate) e filtro Data/ricerca come nelle altre sezioni.
+- **Nuova operazione**: ISIN, strumento, broker, data, acquisto/vendita, prezzo, quantità, commissione, tag. Il totale di una vendita è il netto incassato (importo − commissione). Le vendite riducono quantità e investito.
+- **Aggiorna prezzi**: recupera le quotazioni da Yahoo Finance (servizio non ufficiale) e le mostra in anteprima: puoi correggere ticker, prezzo e data, riprovare e salvare. I ticker si salvano nel database; per alcuni ISIN c'è già un suggerimento. Il programma contatta internet solo quando clicchi il pulsante. I prezzi sono comuni a tutti gli utenti, le operazioni sono per utente.
+- Senza quotazione il valore usa il prezzo medio di acquisto («prezzo medio»); una quotazione di oltre 7 giorni è segnalata come «vecchia». Gli importi sono in euro.
+
 ## Accesso
 Al primo avvio con database vuoto si parte dalla **registrazione**: il primo account diventa amministratore.
 Dopo si entra con nome utente (o email) e password; «Resta connesso» ricorda l'accesso per 30 giorni (se il sistema permette di cifrarlo).
@@ -46,6 +52,7 @@ Al primo avvio (e solo allora) vengono caricati valute, gruppi e categorie da `r
 |---|---|
 | `MYBUDGETS_DB` | percorso alternativo del file SQLite |
 | `MYBUDGETS_USER_ID` | **solo sviluppo/test**: avvia l'app già connessa come questo utente (lo crea se manca) |
+| `MYBUDGETS_YAHOO_BASE` | **solo test**: indirizzo del servizio prezzi al posto di Yahoo Finance |
 
 ## Installer
 ```bash

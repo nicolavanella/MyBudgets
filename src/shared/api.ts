@@ -1,5 +1,6 @@
 import type { EntityKey } from './entities';
 import type {
+  EtfOperation, EtfOperationInput, EtfOverview, EtfPriceFetchRow, EtfPriceSaveInput,
   AuthState, BackupLastRun, BackupSettings, ChangePasswordInput, ClaimInput, LoginInput, ProfileInput, PublicUser, RegisterInput,
   AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvFile, CsvImportResult,
   DashboardData, DatabaseCsvExport, DatabaseCsvInspection, DatabaseImportResult, DatabaseTableInfo, IncomeByYearCategory, Lookups, MysqlConnectionConfig, MysqlImportResult,
@@ -45,6 +46,18 @@ export interface ApiContract {
   inspectDatabaseCsv(files: CsvFile[]): Promise<DatabaseCsvInspection>;
   /** Sostituisce il contenuto delle tabelle indicate con quello dei CSV (tutto o niente). */
   importDatabaseCsv(files: CsvFile[], tables: string[]): Promise<DatabaseImportResult>;
+
+  /** ETF: recap, posizioni, gruppi e operazioni dell'utente nel periodo, eventualmente ristretti da una ricerca. */
+  getEtfOverview(period?: Period, search?: string): Promise<EtfOverview>;
+  createEtfOperation(input: EtfOperationInput): Promise<EtfOperation>;
+  updateEtfOperation(id: number, input: EtfOperationInput): Promise<EtfOperation>;
+  deleteEtfOperation(id: number): Promise<void>;
+  /** Recupera i prezzi da Yahoo Finance (anteprima, non salva). `symbols` sostituisce i ticker per questa richiesta. */
+  fetchEtfPrices(symbols?: Record<string, string>): Promise<EtfPriceFetchRow[]>;
+  /** Salva prezzi e ticker in `etf_price`; restituisce quanti ETF sono stati aggiornati. */
+  saveEtfPrices(rows: EtfPriceSaveInput[]): Promise<number>;
+  /** Esporta le operazioni oppure i gruppi (come la vista scelta) rispettando periodo e ricerca. */
+  exportEtfCsv(view: 'operations' | 'groups', period?: Period, search?: string): Promise<CsvExportResult>;
 
   /** Impostazioni e stato dei backup automatici (solo amministratori). */
   getBackupSettings(): Promise<BackupSettings>;

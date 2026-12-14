@@ -82,3 +82,17 @@ export function formatDateTimeUtc(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+/** Quantità (anche frazionarie): fino a 6 decimali, senza zeri inutili («12», «0,333333»). */
+export function formatQuantity(value: unknown): string {
+  const n = Number(value);
+  if (value === null || value === undefined || !Number.isFinite(n)) return '';
+  return new Intl.NumberFormat('it-IT', { maximumFractionDigits: 6, useGrouping: 'always' }).format(n);
+}
+
+/** Prezzo unitario in euro con 2-4 decimali («105,25 €», «105,2548 €»). */
+export function formatPrice(value: unknown): string {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n)) return '';
+  return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: 'always' }).format(n);
+}

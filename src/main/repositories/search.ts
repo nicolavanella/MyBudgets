@@ -51,6 +51,16 @@ export function rowMatches(fields: SearchableFields, terms: string[]): boolean {
   return terms.every((term) => haystacks.some((h) => h.includes(term)));
 }
 
+/** Ricerca nelle operazioni ETF: strumento, ISIN, broker, tag, tipo di operazione (acquisto/vendita) e data. */
+export function etfRowMatches(
+  op: { titolo?: unknown; isin?: unknown; broker?: unknown; tags?: unknown; operazione?: unknown; data_operazione?: unknown },
+  terms: string[],
+): boolean {
+  if (terms.length === 0) return true;
+  const haystacks = [op.titolo, op.isin, op.broker, op.tags, op.operazione, ...dateForms(op.data_operazione)].map(normalizeText);
+  return terms.every((term) => haystacks.some((h) => h.includes(term)));
+}
+
 /** Entità ricercabili e colonna della loro data. */
 const SEARCHABLE: Partial<Record<EntityKey, string>> = {
   expense: 'date',

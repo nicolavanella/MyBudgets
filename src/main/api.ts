@@ -12,6 +12,7 @@ import { WealthRepository } from './repositories/wealthRepository';
 import { importExpensesCsv } from './services/csvService';
 import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseTables } from './services/dbCsv';
 import { exportEntityCsv } from './services/entityCsvExport';
+import { EtfService } from './etf/service';
 import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
 import { assertAdmin } from './auth/permissions';
@@ -34,6 +35,8 @@ export interface ApiDependencies {
   afterImport?: () => Promise<void>;
   /** Servizio di backup (assente nei test che non ne hanno bisogno). */
   backup?: BackupService;
+  /** Sostituibile nei test per i prezzi ETF (per default il `fetch` di Node/Electron). */
+  fetchFn?: typeof fetch;
 }
 
 /** Metodi che riguardano l'intero database: riservati agli amministratori (vedi `auth/permissions.ts`). */
@@ -72,6 +75,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const reports = new ReportRepository(db);
   const wealth = new WealthRepository(db);
   const lookups = new LookupRepository(db);
+  const etf = new EtfService(db, { now, fetchFn: deps.fetchFn });
   const needBackup = () => {
     if (!deps.backup) throw validationError('Backup non disponibile');
     return deps.backup;
@@ -113,11 +117,19 @@ export function createApi(deps: ApiDependencies): ApiContract {
       exportEntityCsv(db, uid(), assertEntity(key), period ? assertPeriod(period) : undefined, now(), search),
     importExpensesCsv: (text) => importExpensesCsv(db, uid(), String(text)),
 
+    getEtfOverview: async (period, search) => etf.overview(uid(), period ? assertPeriod(period) : undefined, search),
+    createEtfOperation: async (input) => etf.create(uid(), input),
+    updateEtfOperation: async (id, input) => etf.update(uid(), Number(id), input),
+    deleteEtfOperation: async (id) => etf.delete(uid(), Number(id)),
+    fetchEtfPrices: async (symbols) => etf.fetchPrices(uid(), symbols),
+    saveEtfPrices: async (rows) => etf.savePrices(uid(), rows),
+    exportEtfCsv: async (view, period, search) => etf.exportCsv(uid(), view, period ? assertPeriod(period) : undefined, search),
+
     listDatabaseTables: () => listDatabaseTables(db),
     exportDatabaseCsv: (tables) => exportDatabaseCsv(db, tables),
     inspectDatabaseCsv: async (files) => inspectDatabaseCsv(files),
     async importDatabaseCsv(files, tables) {
-      const result = await importDatabaseCsv(db, files, tables);
+      const result = await importDatabaseCsv(db, files, tables, { defaultUserId: uid() });
       await afterImport();
       return result;
     },
@@ -135,7 +147,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
         throw new DomainError('IMPORT', `Connessione a MySQL non riuscita: ${(err as Error).message}`);
       }
       try {
-        const result = await importFromDatabase(source, db);
+        const result = await importFromDatabase(source, db, { defaultUserId: uid() });
         await afterImport();
         return result;
       } catch (err) {

@@ -18,7 +18,7 @@ describe('importazione da database sorgente (F12)', () => {
     await insertIncome(f.db, f, { date: '2026-10-01', amount: 2000, categoryID: f.catSalary });
     await f.db.execute("INSERT INTO `wealth` (`userID`,`year`,`amount`,`min_amount`,`max_amount`) VALUES (3, 2026, 100, 90, 110)");
     await f.db.execute(
-      "INSERT INTO `etf` (`data_operazione`,`operazione`,`titolo`,`isin`,`prezzo`,`quantita`,`sub_totale`,`totale`) VALUES ('2026-01-02','ACQUISTO','Test ETF','IE00B4L5Y983',10,2,20,20)",
+      "INSERT INTO `etf` (`userID`,`data_operazione`,`operazione`,`titolo`,`isin`,`prezzo`,`quantita`,`sub_totale`,`totale`) VALUES (3,'2026-01-02','ACQUISTO','Test ETF','IE00B4L5Y983',10,2,20,20)",
     );
     return f;
   }

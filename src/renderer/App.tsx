@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { AuthState, PublicUser } from '../shared/types';
+import { NavMenu, type NavItem } from './components/NavMenu';
 import { ThemeToggle } from './components/ThemeToggle';
 import { api, AUTH_REQUIRED_EVENT } from './lib/api';
 import { useAsync } from './lib/useAsync';
 import { AccountsPage } from './pages/AccountsPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { EtfPage } from './pages/EtfPage';
 import { MovementsPage } from './pages/MovementsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RecapPage } from './pages/RecapPage';
@@ -13,12 +15,20 @@ import { RegistryPage } from './pages/RegistryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WealthPage } from './pages/WealthPage';
 
-const PAGES = [
-  ['home', 'Home'], ['income', 'Entrate'], ['expense', 'Spese'], ['saving', 'Risparmi'],
-  ['investment', 'Investimenti'], ['accounts', 'Conti'], ['recap', 'Recap'], ['wealth', 'Patrimonio'],
-  ['registry', 'Anagrafiche'], ['settings', 'Impostazioni'],
-] as const;
-type PageId = (typeof PAGES)[number][0];
+/** Menu di navigazione: «Investimenti» ha un sottomenu con la pagina ETF. */
+const NAV: NavItem[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'income', label: 'Entrate' },
+  { id: 'expense', label: 'Spese' },
+  { id: 'saving', label: 'Risparmi' },
+  { id: 'investment', label: 'Investimenti', children: [{ id: 'investment', label: 'Investimenti' }, { id: 'etf', label: 'ETF' }] },
+  { id: 'accounts', label: 'Conti' },
+  { id: 'recap', label: 'Recap' },
+  { id: 'wealth', label: 'Patrimonio' },
+  { id: 'registry', label: 'Anagrafiche' },
+  { id: 'settings', label: 'Impostazioni' },
+];
+type PageId = 'home' | 'income' | 'expense' | 'saving' | 'investment' | 'etf' | 'accounts' | 'recap' | 'wealth' | 'registry' | 'settings';
 
 /**
  * Radice dell'app: finché non si è connessi mostra la pagina di accesso/registrazione;
@@ -68,11 +78,7 @@ function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: b
         </button>
         <ThemeToggle />
         <button onClick={logout} data-testid="logout-button">Esci</button>
-        <nav data-testid="nav">
-          {PAGES.map(([id, label]) => (
-            <button key={id} className={page === id ? 'primary' : ''} onClick={() => setPage(id)}>{label}</button>
-          ))}
-        </nav>
+        <NavMenu items={NAV} active={page} onSelect={(id) => setPage(id as PageId)} />
       </header>
       {lookups.error && <p className="error">{lookups.error}</p>}
       {l && (
@@ -82,6 +88,7 @@ function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: b
           {page === 'expense' && <MovementsPage kind="expense" lookups={l} />}
           {page === 'saving' && <MovementsPage kind="saving" lookups={l} />}
           {page === 'investment' && <MovementsPage kind="investment" lookups={l} />}
+          {page === 'etf' && <EtfPage />}
           {page === 'accounts' && <AccountsPage lookups={l} onLookupsChanged={lookups.reload} />}
           {page === 'recap' && <RecapPage lookups={l} />}
           {page === 'wealth' && <WealthPage />}

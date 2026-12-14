@@ -238,3 +238,117 @@ export interface BackupSettings {
   /** Backup presenti nella cartella, dal più recente. */
   backups: BackupInfo[];
 }
+
+// ───────────── ETF ─────────────
+
+export type EtfOperationType = 'ACQUISTO' | 'VENDITA';
+
+export interface EtfOperation {
+  id: number;
+  userID: number;
+  data_operazione: string;
+  operazione: EtfOperationType;
+  broker: string;
+  titolo: string;
+  isin: string;
+  prezzo: number;
+  quantita: number;
+  sub_totale: number;
+  cambio: number | null;
+  commissione: number;
+  totale: number;
+  tags: string | null;
+}
+
+/** `current` = quotazione recente; `old` = più vecchia di 7 giorni; `estimated` = nessuna quotazione: si usa il prezzo medio di acquisto. */
+export type EtfPriceStatus = 'current' | 'old' | 'estimated';
+
+/** Posizione di un gruppo ISIN + broker + tag (come etf.php). */
+export interface EtfPosition {
+  key: string;
+  isin: string;
+  titolo: string;
+  broker: string;
+  tags: string;
+  /** Acquistate − vendute. */
+  quantity: number;
+  /** Totale degli acquisti − totale delle vendite. */
+  invested: number;
+  commissions: number;
+  /** Prezzo medio di carico: investito / quantità (0 se la quantità non è positiva). */
+  avgPrice: number;
+  price: number | null;
+  priceDate: string | null;
+  priceStatus: EtfPriceStatus;
+  /** Prezzo usato per il valore: la quotazione, o il prezzo medio se manca. */
+  displayPrice: number | null;
+  symbol: string | null;
+  value: number | null;
+  pl: number | null;
+  plPct: number | null;
+  operations: number;
+}
+
+export interface EtfRecap {
+  /** ETF distinti con quantità positiva. */
+  count: number;
+  quantity: number;
+  invested: number;
+  value: number;
+}
+
+export interface EtfInstrument {
+  isin: string;
+  titolo: string;
+  broker: string;
+  symbol: string | null;
+}
+
+export interface EtfOverview {
+  recap: EtfRecap;
+  /** Posizioni aperte (quantità > 0), per la tabella aggregata. */
+  positions: EtfPosition[];
+  /** Tutti i gruppi (anche chiusi), per la vista raggruppata. */
+  groups: EtfPosition[];
+  operations: EtfOperation[];
+  /** Strumenti noti (da tutte le operazioni, senza filtri): per i suggerimenti del form. */
+  instruments: EtfInstrument[];
+  brokers: string[];
+}
+
+export interface EtfOperationInput {
+  data_operazione: string;
+  operazione: string;
+  broker?: string;
+  titolo: string;
+  isin: string;
+  prezzo: number | string;
+  quantita: number | string;
+  cambio?: number | string | null;
+  commissione?: number | string | null;
+  tags?: string | null;
+}
+
+/** Esito del recupero del prezzo di un ETF (anteprima: nulla è ancora salvato). */
+export interface EtfPriceFetchRow {
+  isin: string;
+  titolo: string;
+  symbol: string | null;
+  savedPrice: number | null;
+  savedDate: string | null;
+  price: number | null;
+  priceDate: string | null;
+  currency: string | null;
+  exchange: string | null;
+  ok: boolean;
+  message: string;
+}
+
+export interface EtfPriceSaveInput {
+  isin: string;
+  symbol?: string | null;
+  price?: number | string | null;
+  priceDate?: string | null;
+  currency?: string | null;
+  exchange?: string | null;
+}
