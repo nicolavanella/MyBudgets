@@ -58,6 +58,19 @@ describe('flusso completo via API (F1-F10)', () => {
     expect(l.categoryGroups.find((g) => g.name === 'Casa')).toMatchObject({ type: 'ANY' });
   });
 
+  it('i lookup di categorie e gruppi sono in ordine di id e portano il colore del gruppo', async () => {
+    await f.db.execute("UPDATE `categorygroup` SET `color` = '#198754' WHERE `id` = ?", [f.groupId]);
+    const g2 = (await f.db.execute("INSERT INTO `categorygroup` (`name`,`color`) VALUES ('Aaa primo per nome','#112233')")).lastInsertId;
+    await f.db.execute('INSERT INTO `category` (`groupID`,`name`) VALUES (?,?)', [g2, 'Aaa ultima per id']);
+    const l = await api.getLookups();
+    const ids = l.categories.map((c) => c.id);
+    expect(ids).toEqual([...ids].sort((a, b) => a - b));
+    expect(l.categories[l.categories.length - 1]).toMatchObject({ name: 'Aaa ultima per id', groupColor: '#112233' });
+    expect(l.categories[0]).toMatchObject({ groupColor: '#198754' });
+    expect(l.categoryGroups.map((g) => g.id)).toEqual([f.groupId, g2]);
+    expect(l.categoryGroups[1]).toMatchObject({ name: 'Aaa primo per nome', color: '#112233' });
+  });
+
   it('patrimonio, recap e riepilogo raggiungibili dall\'API', async () => {
     await api.saveWealthSnapshot(2026, 5000);
     expect((await api.listWealth())[0].amount).toBe(5000);

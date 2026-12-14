@@ -15,8 +15,8 @@ import type { CategoryType } from './categoryTypes';
 
 export interface Lookups {
   accounts: { id: number; name: string; currency: string }[];
-  categories: { id: number; name: string; groupID: number; groupName: string; groupType: CategoryType; priority: number }[];
-  categoryGroups: { id: number; name: string; type: CategoryType }[];
+  categories: { id: number; name: string; groupID: number; groupName: string; groupType: CategoryType; groupColor: string | null; priority: number }[];
+  categoryGroups: { id: number; name: string; type: CategoryType; color: string | null }[];
   payers: { id: number; name: string }[];
   currencies: { code: string; name: string; symbol: string | null }[];
 }
@@ -65,14 +65,15 @@ export interface SummaryData {
   count: number;
   total: number;
   months: number;
-  byCategory: (SummaryLine & { categoryID: number; categoryName: string })[];
+  byCategory: (SummaryLine & { categoryID: number; categoryName: string; categoryPriority: number })[];
   byPriority: { principali: SummaryLine; extra: SummaryLine };
 }
 
 export interface IncomeByYearCategory {
   years: number[];
-  categories: string[];
-  /** matrix[anno][categoria] = totale */
+  /** Categorie presenti nei dati, in ordine di id. */
+  categories: { id: number; name: string }[];
+  /** matrix[anno][id categoria] = totale */
   matrix: Record<string, Record<string, number>>;
 }
 
@@ -85,7 +86,11 @@ export interface RecapRow {
   expensePriority0: number;
   expensePriority1: number;
   totalSaving: number;
+  /** Somma di `investedAmount` degli investimenti iniziati nell'anno. */
   totalInvestment: number;
+  /** Profitti: `currentValue - investedAmount` (0 se il valore attuale manca). */
+  totalProfit: number;
+  /** Risparmi + Investimenti + Profitti. */
   totalWealth: number;
   expensePct: number;
   savingPct: number;

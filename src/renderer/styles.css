@@ -124,3 +124,10 @@ button.user-link { background: transparent; border: none; padding: 0; color: var
 button.user-link:hover:not(:disabled) { background: transparent; color: var(--primary-hover); }
 .profile-grid { max-width: 520px; }
 .profile-grid h2 { margin-top: 16px; }
+
+/* ===== Ricerca, colori dei gruppi e legende ===== */
+.search-box { display: inline-flex; align-items: center; gap: 4px; flex: 1; min-width: 260px; max-width: 520px; }
+.search-box input { flex: 1; min-width: 0; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid rgba(0, 0, 0, 0.2); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; color: var(--muted); }
+.search-box input[type='search']::-webkit-search-cancel-button { display: none; } /* c'è già il nostro pulsante «✕» */

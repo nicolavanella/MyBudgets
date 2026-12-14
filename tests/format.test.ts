@@ -28,8 +28,10 @@ describe('formattazione (UI)', () => {
     expect(todayIso(d)).toBe('2026-11-07');
     expect(defaultPeriod('year', d)).toEqual({ filter: 'year', month: 11, year: 2026 });
   });
-  it('anni selezionabili: da -5 a +1', () => {
-    expect(yearOptions(new Date(2026, 0, 1))).toEqual([2021, 2022, 2023, 2024, 2025, 2026, 2027]);
+  it('anni selezionabili: da 10 anni fa a un anno nel futuro', () => {
+    const years = yearOptions(new Date(2026, 0, 1));
+    expect(years).toEqual([2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]);
+    expect(years).toHaveLength(12);
   });
   it('etichette delle anagrafiche', () => {
     const l: Lookups = {

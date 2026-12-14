@@ -36,6 +36,8 @@ interface Props {
   exportable?: boolean;
   /** Mostra il pulsante «Importa CSV» (solo per le spese). */
   importable?: boolean;
+  /** Testo di ricerca (già «ritardato»): restringe l'elenco, il totale e l'esportazione. */
+  search?: string;
 }
 
 /**
@@ -44,13 +46,13 @@ interface Props {
  * Cliccando sul titolo di una colonna le righe si ordinano (vedi `lib/sort`).
  */
 export function EntityManager({
-  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable, importable,
+  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable, importable, search,
 }: Props) {
   const meta = ENTITIES[entityKey];
   const periodKey = period ? `${period.filter}-${period.month}-${period.year}` : '';
   const { data: rows, error, reload } = useAsync<Row[]>(
-    () => (loadRows ? loadRows() : api.listEntities(entityKey, period)),
-    [entityKey, periodKey],
+    () => (loadRows ? loadRows() : api.listEntities(entityKey, period, search || undefined)),
+    [entityKey, periodKey, search ?? ''],
   );
   const [editing, setEditing] = useState<{ row?: Row } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function EntityManager({
 
   async function exportCsv() {
     try {
-      const res = await api.exportEntityCsv(entityKey, period);
+      const res = await api.exportEntityCsv(entityKey, period, search || undefined);
       const saved = await files.save(res.suggestedName, res.csv);
       setMessage(null);
       setImportErrors([]);
@@ -172,6 +174,11 @@ export function EntityManager({
         </div>
       </div>
       {error && <p className="error">{error}</p>}
+      {search?.trim() && rows && (
+        <p className="muted" data-testid="search-count">
+          {rows.length === 0 ? 'Nessun risultato' : `${rows.length} ${rows.length === 1 ? 'risultato' : 'risultati'}`} per «{search.trim()}»
+        </p>
+      )}
       {message && <p className="error" role="alert">{message}</p>}
       {info && <p className={importErrors.length > 0 ? 'error' : 'info'} data-testid={`csv-info-${entityKey}`}>{info}</p>}
       {importErrors.length > 0 && (
@@ -201,6 +208,13 @@ export function EntityManager({
               >
                 {columns.map((f) => {
                   const content = display(f, row);
+                  if (f.name === 'color' && content) {
+                    return (
+                      <td key={f.name} className="text" title={content}>
+                        <span className="swatch" style={{ background: content }} aria-hidden="true" /> {content}
+                      </td>
+                    );
+                  }
                   return isNumeric(f)
                     ? <td key={f.name} className="num">{f.type === 'int' ? String(row[f.name] ?? '') : content}</td>
                     : <td key={f.name} className="text" title={content}>{content}</td>;

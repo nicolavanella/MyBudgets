@@ -20,6 +20,8 @@ Home, Entrate, Spese, Risparmi, Investimenti, Conti (con movimenti e trasferimen
 - Tema **Automatico / Chiaro / Scuro** dal selettore in alto a destra.
 - Pulsante **Esporta CSV** su Spese, Entrate, Risparmi, Investimenti, Conti e Trasferimenti (rispetta il periodo selezionato); **Importa CSV** nella pagina Spese.
 - **Ordinamento**: clic sul titolo di una colonna (crescente, decrescente, originale).
+- **Ricerca** (Spese, Entrate, Risparmi, Investimenti): casella accanto ai filtri Mese/Anno; cerca in nome, descrizione, categoria, data, conto e tag, ignorando maiuscole e accenti; tutte le parole devono comparire. Restringe tabella, totale, riepiloghi, grafici ed esportazione.
+- **Colori dei grafici**: vengono dal colore dei gruppi di categorie (modificabile in Anagrafiche, formato `#RRGGBB`).
 - **Categorie per tipo**: i gruppi in *Anagrafiche* hanno un tipo (Entrata, Spesa, Risparmio, Investimento, Generico) e i form mostrano solo le categorie adatte.
 - **Impostazioni → Esporta/Importa database (CSV)**: un file CSV per tabella in una cartella, con scelta delle tabelle.
 - Le tabelle mostrano al massimo 10 righe, poi scorrono.

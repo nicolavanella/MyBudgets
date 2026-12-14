@@ -1,7 +1,7 @@
 # SPEC — myBudgets (versione Electron)
 
-**Versione specifiche:** 0.7 — allineata al rilascio 0.5.0 dell'app
-**Data:** 2026-11-11
+**Versione specifiche:** 0.8 — allineata al rilascio 0.6.0 dell'app
+**Data:** 2026-11-13
 
 ## 1. Obiettivo
 Replicare in un'app desktop Electron le funzionalità dell'app PHP (myBudgets-PHP),
@@ -9,6 +9,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 
 - **Fase 1 (rilascio 0.1.0, completata):** parità funzionale (escluso ETF) + CRUD completo.
 - **Rilascio 0.2.0:** leggibilità delle tabelle, tema chiaro/scuro, esportazione CSV delle entità.
+- **Rilascio 0.6.0:** colori dei grafici dai gruppi di categorie, ricerca in Spese/Entrate/Risparmi/Investimenti, mesi della media nei riepiloghi, ordine per id delle categorie, nuovo Recap (Investimenti = investito, colonna Profitti), filtro anni a 10 anni.
 - **Rilascio 0.5.0:** profilo utente e cambio password, backup automatico alla chiusura, funzioni sull'intero database riservate agli amministratori, API non deprecate di Electron per «Resta connesso».
 - **Rilascio 0.4.0:** accesso e registrazione utenti, dati di default al primo avvio, build e installer per Windows (NSIS), macOS e Linux.
 - **Rilascio 0.3.0:** categorie per tipo nei form, ordinamento per colonna, CSV delle spese nella pagina Spese, esportazione/importazione del database in CSV.
@@ -25,7 +26,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F4 | Entrate | `incomes.php`, `addIncome.php` | Elenco con filtro, riepilogo per priorità, grafico per anno/categoria | ✅ |
 | F5 | Risparmi | `savings.php` | Elenco con filtro e totale | ✅ |
 | F6 | Investimenti | `investments.php` | Elenco con filtro e totale | ✅ |
-| F7 | Recap | `recap.php` | Riepilogo annuale con percentuali e grafico | ✅ |
+| F7 | Recap | `recap.php` | Riepilogo annuale con percentuali e grafico. Dalla 0.6.0: **Investimenti** = somma di `investedAmount` (per anno di inizio, come la dashboard); colonna **Profitti** = `currentValue − investedAmount` (0 se il valore attuale manca); **Patrimonio** = Risparmi + Investimenti + Profitti; «Inv. %» calcolata sull'investito | ✅ |
 | F8 | Patrimonio | `wealth.php` | Salvataggio annuale con min/max storici, elenco | ✅ |
 | F9 | Import/Export CSV delle spese | `import_process.php`, `export_process.php` | Pulsanti «Importa CSV» ed «Esporta CSV» nella pagina **Spese** (dalla 0.3.0; prima in Impostazioni). L'export usa il formato unico di F13; l'import riconosce le colonne per nome, rispetta `isTaxDeductible`, è «tutto o niente» e mostra gli errori riga per riga | ✅ |
 | F10 | Modifica e cancellazione | — (nuovo) | Update/Delete per conti, trasferimenti, spese, entrate, risparmi, investimenti, patrimonio, categorie, gruppi, pagatori | ✅ |
@@ -47,6 +48,9 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F23 | Backup automatico | — (nuovo, 0.5.0) | In Impostazioni (solo amministratori): scelta della **cartella di backup** (selettore di cartelle), casella «Backup automatico alla chiusura dell'app» (attivabile solo con la cartella impostata), pulsante «Esegui backup adesso», stato dell'ultimo backup (data, origine «alla chiusura»/«manuale», esito o errore) ed elenco dei backup. Alla chiusura normale dell'app, se attivo, si salva una copia **completa e coerente** del database (tutti gli utenti, API di backup di SQLite) come `mybudgets-backup-AAAA-MM-GG_HHMMSS.sqlite`; la copia viene scritta come file temporaneo, resa autonoma (non WAL, quindi un solo file), verificata con `integrity_check` e solo poi rinominata. **Massimo 10 backup**: oltre, il più vecchio viene eliminato; la rotazione tocca **solo** file con questo nome, mai altri della cartella. Tempo massimo di 30 secondi alla chiusura; un errore (cartella sparita, disco pieno…) non blocca la chiusura, resta registrato e si vede alla riapertura. Impostazioni per installazione (non per utente) in `app_settings` | ✅ |
 | F24 | Profilo utente e cambio password | — (nuovo, 0.5.0) | Cliccando il nome utente nell'intestazione si apre il **profilo**: modifica di nome utente, nome completo ed email (stesse regole e controlli di unicità della registrazione, senza distinguere maiuscole; il ruolo si vede ma non si cambia) e **cambio password** (richiede la password attuale; gli errori contano come tentativi falliti e vengono rallentati; la nuova password segue le regole della registrazione e deve essere diversa dall'attuale). Dopo il cambio le sessioni «Resta connesso» dell'utente vengono invalidate; la sessione corrente continua. L'intestazione si aggiorna subito | ✅ |
 | F25 | Funzioni sull'intero database riservate agli amministratori | — (nuovo, 0.5.0) | Esporta/importa database (CSV), importazione da MySQL e backup (impostazioni, esecuzione e finestre di scelta cartella) sono permessi solo agli **amministratori**; il controllo è nel processo principale (risposta `FORBIDDEN`) e l'interfaccia nasconde le sezioni agli altri utenti. Amministratore = ruolo «admin» (il primo account registrato, o gli account esistenti con quel ruolo, come l'utente 3). **Se nel database non esiste alcun amministratore, le funzioni restano aperte a tutti** (nessun blocco possibile). Le esportazioni dei propri dati (Spese, Entrate…) restano per tutti | ✅ |
+
+| F26 | Ricerca, mesi della media, ordine per id | — (nuovo, 0.6.0) | **Ricerca** in Spese, Entrate, Risparmi e Investimenti, subito dopo i filtri Mese/Anno: testo libero, tutte le parole devono comparire (anche in campi diversi), senza distinguere maiuscole e accenti, nei campi Nome, Descrizione, Categoria, Data, Conto e Tag (i tag esistono solo in Spese ed Entrate). La data si cerca come appare (`05/11/2026`, `5/11/2026`, `11/2026`) o in formato ISO (`2026-11`). Si combina con il periodo e restringe **tabella, totale, riepiloghi, grafici ed esportazione CSV**; il grafico delle Entrate per anno resta su tutti gli anni ma segue la ricerca. Con una ricerca i **mesi della media** restano quelli del periodo (non delle sole righe trovate). **Mesi della media** mostrati nella riga «Totale» di «Per categoria» e «Per priorità» (come nel PHP: «1 mese», «11 mesi»). **Ordine per id** (ordine originale della tabella `category`) in «Per categoria», in Anagrafiche (categorie e gruppi) e nei menu categoria dei form. **Filtro Anno**: da 10 anni fa a un anno nel futuro | ✅ |
+| F27 | Colori dei grafici dai gruppi | — (nuovo, 0.6.0) | I grafici usano `categorygroup.color`: **Home** e **Recap** colorano le serie Entrate/Spese/Risparmi/Investimenti con il colore del primo gruppo (per id) di quel tipo (ripiego sui colori predefiniti se manca o non è valido). **Spese per categoria**: ogni barra ha il colore del gruppo della categoria; le categorie «extra» (priorità ≠ 0) usano un rosso più scuro derivato dallo stesso colore (più scuro al crescere della priorità), con legenda Principali/Extra. **Entrate per anno e categoria**: le categorie dello stesso gruppo hanno sfumature diverse del colore del gruppo (in ordine di id). Il colore di un gruppo si modifica in Anagrafiche e deve essere nel formato `#RRGGBB` (validato) | ✅ |
 
 ### 2.2 Fuori ambito (rimandato)
 - Sezione ETF (`etf*.php`, `addEtf.php`, `updateEtfPrices.php`, `testYahoo.php`, `prezzi_storici.json`).
@@ -78,7 +82,7 @@ Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INV
 | 6 | `transaction`/`transactionentry` inutilizzate | Schema mantenuto, nessuna UI |
 | 7 | FK mancanti (`payers.userID`, `income/saving/investment.categoryID`, `income.payerID`) | **Decisione presa:** schema identico al dump (nessuna FK aggiunta); i controlli di esistenza sono fatti dal codice in scrittura. Da rivalutare in Fase 2 |
 | 11 | Import CSV: `Id` usato come `userID`, colonne per posizione | Corretto: colonne per nome, `Id`/`userID` ignorati, tutto-o-niente |
-| 12 | Incoerenza: la dashboard somma `investedAmount`, il recap `currentValue` | Mantenuta per parità funzionale; da decidere in Fase 2 |
+| 12 | Incoerenza: la dashboard somma `investedAmount`, il recap `currentValue` | **Risolta in 0.6.0**: il Recap usa `investedAmount` (come la dashboard) e mostra i profitti (`currentValue`) in una colonna a parte |
 | 13 | `wealth.php` precompilava valori fittizi (cash, crypto…) | Rimossi: i campi partono vuoti |
 | 14 | Recap: riga con anno nullo per investimenti senza data | Corretto: esclusa |
 
@@ -119,6 +123,13 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 - «Resta connesso» richiede la cifratura del sistema: su Linux senza portachiavi è disattivato.
 - Non c'è conversione di valuta (come nell'app PHP): i totali sommano gli importi indipendentemente dalla valuta.
 - Il passaggio di SQLite → MySQL come database principale non è ancora disponibile (serve uno schema MySQL e le migrazioni per il dialetto MySQL); l'architettura lo prevede.
+
+### Note di 0.6.0
+- **Aggiornamento da 0.5.0:** nessuna migrazione dei dati. Cambiano solo l'ordine delle categorie (ora per id) e i colori dei grafici.
+- I gruppi di categorie senza colore (o di tipo «Generico» senza colore) usano i colori predefiniti del loro tipo o un grigio neutro nel grafico delle Spese.
+- La ricerca lavora sulle righe già lette (i dati sono pochi) per poter ignorare gli accenti, cosa che il `LIKE` di SQLite non fa. Una singola lettera come parola cerca come testo parziale (es. «b» compare in «bar» e «ottobre»).
+- Nel grafico delle Spese le categorie «extra» sono tutte quelle con priorità diversa da 0; ogni livello di priorità oltre il primo è un rosso ancora più scuro.
+- L'API è cambiata in modo compatibile: `listEntities`, `getSummary`, `getIncomeByYearCategory` ed `exportEntityCsv` accettano un parametro `search` opzionale; `getIncomeByYearCategory` restituisce ora le categorie con id (`categories: {id, name}[]`, `matrix[anno][idCategoria]`).
 
 ### Note di 0.5.0
 - **Aggiornamento da 0.4.0:** nessuna migrazione dei dati; nessun backup finché non si imposta la cartella.

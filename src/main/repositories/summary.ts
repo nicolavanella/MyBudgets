@@ -35,8 +35,9 @@ export function monthsForAverage(period: Period, rows: { date: string }[], now: 
  * Costruisce il riepilogo per categoria e per priorità (0 = principali,
  * altre = extra). Funzione pura: facile da testare con `now` iniettato.
  */
-export function buildSummary(rows: SummaryInputRow[], period: Period, now: Date = new Date()): SummaryData {
-  const months = monthsForAverage(period, rows, now);
+export function buildSummary(rows: SummaryInputRow[], period: Period, now: Date = new Date(), monthsOverride?: number): SummaryData {
+  // `monthsOverride`: con una ricerca attiva i mesi della media restano quelli del periodo, non delle sole righe trovate.
+  const months = monthsOverride ?? monthsForAverage(period, rows, now);
   const total = rows.reduce((acc, r) => acc + r.amount, 0);
 
   const line = (amount: number, count: number): SummaryLine => ({
@@ -46,11 +47,11 @@ export function buildSummary(rows: SummaryInputRow[], period: Period, now: Date 
     pct: total > 0 ? round2((amount / total) * 100) : 0,
   });
 
-  const categories = new Map<number, { name: string; amount: number; count: number }>();
+  const categories = new Map<number, { name: string; priority: number; amount: number; count: number }>();
   const priority = { principali: { amount: 0, count: 0 }, extra: { amount: 0, count: 0 } };
 
   for (const r of rows) {
-    const cat = categories.get(r.categoryID) ?? { name: r.categoryName, amount: 0, count: 0 };
+    const cat = categories.get(r.categoryID) ?? { name: r.categoryName, priority: Number(r.categoryPriority), amount: 0, count: 0 };
     cat.amount += r.amount;
     cat.count += 1;
     categories.set(r.categoryID, cat);
@@ -62,8 +63,8 @@ export function buildSummary(rows: SummaryInputRow[], period: Period, now: Date 
 
   const byCategory = [...categories.entries()]
     .filter(([, c]) => c.amount > 0) // come PHP: escluse le categorie a zero
-    .map(([id, c]) => ({ categoryID: id, categoryName: c.name, ...line(c.amount, c.count) }))
-    .sort((a, b) => b.amount - a.amount);
+    .map(([id, c]) => ({ categoryID: id, categoryName: c.name, categoryPriority: c.priority, ...line(c.amount, c.count) }))
+    .sort((a, b) => a.categoryID - b.categoryID); // ordine originale della tabella category (per id)
 
   return {
     count: rows.length,

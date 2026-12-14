@@ -7,6 +7,7 @@ import { DomainError, validationError } from './errors';
 import { CrudRepository } from './repositories/crudRepository';
 import { LookupRepository } from './repositories/lookupRepository';
 import { ReportRepository } from './repositories/reportRepository';
+import { filterEntityRows, parseSearchTerms } from './repositories/search';
 import { WealthRepository } from './repositories/wealthRepository';
 import { importExpensesCsv } from './services/csvService';
 import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseTables } from './services/dbCsv';
@@ -83,7 +84,12 @@ export function createApi(deps: ApiDependencies): ApiContract {
     },
     getLookups: () => lookups.getAll(uid()),
 
-    listEntities: async (key, period) => crud.list(assertEntity(key), uid(), period ? assertPeriod(period) : undefined),
+    listEntities: async (key, period, search) => {
+      const entity = assertEntity(key);
+      const rows = await crud.list(entity, uid(), period ? assertPeriod(period) : undefined);
+      const terms = parseSearchTerms(search);
+      return terms.length > 0 ? filterEntityRows(entity, rows, await lookups.getAll(uid()), terms) : rows;
+    },
     createEntity: async (key, data) => crud.create(assertEntity(key), uid(), data),
     updateEntity: async (key, id, data) => crud.update(assertEntity(key), uid(), Number(id), data),
     deleteEntity: async (key, id) => crud.delete(assertEntity(key), uid(), Number(id)),
@@ -91,11 +97,11 @@ export function createApi(deps: ApiDependencies): ApiContract {
     getDashboard: async (period) => reports.getDashboard(uid(), assertPeriod(period)),
     getAccountsWithBalance: () => reports.getAccountsWithBalance(uid()),
     getAccountMovements: (accountId) => reports.getAccountMovements(uid(), Number(accountId)),
-    getSummary: async (kind, period) => {
+    getSummary: async (kind, period, search) => {
       if (kind !== 'expense' && kind !== 'income') throw validationError('Tipo di riepilogo non valido');
-      return reports.getSummary(uid(), kind, assertPeriod(period), now());
+      return reports.getSummary(uid(), kind, assertPeriod(period), now(), search);
     },
-    getIncomeByYearCategory: () => reports.getIncomeByYearCategory(uid()),
+    getIncomeByYearCategory: (search) => reports.getIncomeByYearCategory(uid(), search),
     getRecap: () => reports.getRecap(uid()),
 
     listWealth: () => wealth.list(uid()),
@@ -103,8 +109,8 @@ export function createApi(deps: ApiDependencies): ApiContract {
     updateWealth: (year, data) => wealth.update(uid(), Number(year), data),
     deleteWealth: (year) => wealth.delete(uid(), Number(year)),
 
-    exportEntityCsv: async (key, period) =>
-      exportEntityCsv(db, uid(), assertEntity(key), period ? assertPeriod(period) : undefined, now()),
+    exportEntityCsv: async (key, period, search) =>
+      exportEntityCsv(db, uid(), assertEntity(key), period ? assertPeriod(period) : undefined, now(), search),
     importExpensesCsv: (text) => importExpensesCsv(db, uid(), String(text)),
 
     listDatabaseTables: () => listDatabaseTables(db),

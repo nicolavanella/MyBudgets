@@ -243,3 +243,31 @@ describe('categorie adatte al form (F17)', () => {
     await expect(crud.create('categorygroup', f.userId, { name: 'Boh', type: 'BOH' })).rejects.toThrow(/Tipo: valore non ammesso/);
   });
 });
+
+
+describe('colore dei gruppi e ordine per id (F27)', () => {
+  it('il colore del gruppo deve essere nel formato #RRGGBB', async () => {
+    const ok = await crud.create('categorygroup', f.userId, { name: 'Colorato', color: '#112233' });
+    expect(ok.color).toBe('#112233');
+    expect((await crud.create('categorygroup', f.userId, { name: 'Maiuscolo', color: '#AABBCC' })).color).toBe('#AABBCC');
+    for (const bad of ['rosso', '112233', '#12345', '#1234567', '#GG0000', 'red']) {
+      await expect(crud.create('categorygroup', f.userId, { name: 'X', color: bad }), bad).rejects.toMatchObject({ code: 'VALIDATION', field: 'color', message: expect.stringContaining('#RRGGBB') });
+    }
+    expect((await crud.create('categorygroup', f.userId, { name: 'Senza colore' })).color).toBeNull();
+    await expect(crud.update('categorygroup', f.userId, ok.id as number, { color: 'blu' })).rejects.toMatchObject({ field: 'color' });
+    expect((await crud.update('categorygroup', f.userId, ok.id as number, { color: '#445566' })).color).toBe('#445566');
+  });
+
+  it('categorie e gruppi si elencano per id (ordine originale), non per nome', async () => {
+    const g2 = await crud.create('categorygroup', f.userId, { name: 'Zeta' });
+    const g3 = await crud.create('categorygroup', f.userId, { name: 'Alfa' });
+    const c1 = await crud.create('category', f.userId, { groupID: g3.id, name: 'Zebra' });
+    const c2 = await crud.create('category', f.userId, { groupID: g2.id, name: 'Anguria' });
+    const cats = (await crud.list('category', f.userId)).map((c) => c.id);
+    expect(cats.indexOf(c1.id)).toBeLessThan(cats.indexOf(c2.id)); // creata prima -> prima, anche se il nome viene dopo
+    expect(cats).toEqual([...cats].sort((a, b) => (a as number) - (b as number)));
+    const groups = (await crud.list('categorygroup', f.userId)).map((g) => g.id);
+    expect(groups).toEqual([...groups].sort((a, b) => (a as number) - (b as number)));
+    expect(groups.indexOf(g2.id)).toBeLessThan(groups.indexOf(g3.id)); // «Zeta» prima di «Alfa»
+  });
+});

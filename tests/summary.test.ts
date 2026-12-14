@@ -46,4 +46,25 @@ describe('buildSummary', () => {
     expect(e).toMatchObject({ count: 0, total: 0, byCategory: [] });
     expect(e.byPriority.extra.pct).toBe(0);
   });
+
+  it('«Per categoria» mantiene l\'ordine originale della tabella category (per id), non per importo', () => {
+    const rows = [
+      row('2026-01-05', 10, 3, 'Terza', 0),
+      row('2026-01-06', 500, 1, 'Prima', 1),
+      row('2026-01-07', 100, 2, 'Seconda', 0),
+    ];
+    const s = buildSummary(rows, { filter: 'month', month: 1, year: 2026 }, now);
+    expect(s.byCategory.map((c) => c.categoryID)).toEqual([1, 2, 3]);
+    // ogni voce porta la priorità della categoria (serve ai colori del grafico)
+    expect(s.byCategory.map((c) => c.categoryPriority)).toEqual([1, 0, 0]);
+  });
+
+  it('i mesi della media si possono imporre (ricerca: restano quelli del periodo)', () => {
+    const rows = [row('2026-02-05', 30, 1, 'Cat', 0)];
+    const normal = buildSummary(rows, { filter: 'all', month: 1, year: 2026 }, now);
+    expect(normal.months).toBe(1);
+    const forced = buildSummary(rows, { filter: 'all', month: 1, year: 2026 }, now, 6);
+    expect(forced.months).toBe(6);
+    expect(forced.byCategory[0]).toMatchObject({ amount: 30, avgPerMonth: 5 });
+  });
 });

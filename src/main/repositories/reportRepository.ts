@@ -3,7 +3,8 @@ import type {
 } from '../../shared/types';
 import type { Database, SqlValue } from '../db/database';
 import { dateClause, periodRange } from './period';
-import { buildSummary, type SummaryInputRow } from './summary';
+import { parseSearchTerms, rowMatches } from './search';
+import { buildSummary, monthsForAverage, type SummaryInputRow } from './summary';
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const num = (v: unknown) => round2(Number(v ?? 0));
@@ -107,46 +108,67 @@ export class ReportRepository {
     return movements.sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1));
   }
 
-  /** Riepilogo spese o entrate (per categoria e per priorità) nel periodo. */
-  async getSummary(userId: number, kind: 'expense' | 'income', period: Period, now: Date = new Date()): Promise<SummaryData> {
+  /**
+   * Riepilogo spese o entrate (per categoria e per priorità) nel periodo, eventualmente
+   * ristretto da una ricerca. I mesi della media si calcolano sul periodo, non sulle sole righe trovate:
+   * così le medie di una ricerca restano confrontabili con quelle del totale.
+   */
+  async getSummary(userId: number, kind: 'expense' | 'income', period: Period, now: Date = new Date(), search?: string): Promise<SummaryData> {
     const table = kind === 'expense' ? 'expense' : 'income';
     const clause = dateClause('t.`date`', periodRange(period));
-    const rows = await this.db.query<SummaryInputRow>(
-      `SELECT t.\`date\`, t.\`amount\`, t.\`categoryID\`, c.\`name\` AS categoryName, c.\`priority\` AS categoryPriority
+    const rows = await this.db.query<SummaryInputRow & { name: string; description: string | null; tags: string | null; accountName: string | null }>(
+      `SELECT t.\`date\`, t.\`amount\`, t.\`name\`, t.\`description\`, t.\`tags\`, a.\`name\` AS accountName,
+              t.\`categoryID\`, c.\`name\` AS categoryName, c.\`priority\` AS categoryPriority
        FROM \`${table}\` t
        JOIN \`category\` c ON c.\`id\` = t.\`categoryID\`
        JOIN \`categorygroup\` g ON g.\`id\` = c.\`groupID\`
+       LEFT JOIN \`account\` a ON a.\`id\` = t.\`accountID\`
        WHERE t.\`userID\` = ?${clause.sql} ORDER BY t.\`date\``,
       [userId, ...clause.params],
     );
-    return buildSummary(rows, period, now);
+    const months = monthsForAverage(period, rows, now);
+    const terms = parseSearchTerms(search);
+    const found = terms.length > 0 ? rows.filter((r) => rowMatches(r, terms)) : rows;
+    return buildSummary(found, period, now, months);
   }
 
-  /** Entrate per anno e categoria (grafico della pagina Entrate). */
-  async getIncomeByYearCategory(userId: number): Promise<IncomeByYearCategory> {
-    const rows = await this.db.query<{ y: number; categoryName: string; total: number }>(
-      `SELECT ${this.db.dialect.yearOf('i.`date`')} AS y, c.\`name\` AS categoryName, SUM(i.\`amount\`) AS total
+  /** Entrate per anno e categoria (grafico della pagina Entrate), eventualmente ristrette da una ricerca. */
+  async getIncomeByYearCategory(userId: number, search?: string): Promise<IncomeByYearCategory> {
+    const rows = await this.db.query<{
+      date: string; amount: number; name: string; description: string | null; tags: string | null;
+      accountName: string | null; categoryID: number; categoryName: string;
+    }>(
+      `SELECT i.\`date\`, i.\`amount\`, i.\`name\`, i.\`description\`, i.\`tags\`, a.\`name\` AS accountName,
+              i.\`categoryID\`, c.\`name\` AS categoryName
        FROM \`income\` i JOIN \`category\` c ON c.\`id\` = i.\`categoryID\`
-       WHERE i.\`userID\` = ? GROUP BY y, c.\`id\`, c.\`name\` ORDER BY y, c.\`name\``,
+       LEFT JOIN \`account\` a ON a.\`id\` = i.\`accountID\`
+       WHERE i.\`userID\` = ? ORDER BY i.\`date\``,
       [userId],
     );
-    const years: number[] = [];
-    const categories: string[] = [];
+    const terms = parseSearchTerms(search);
+    const found = terms.length > 0 ? rows.filter((r) => rowMatches(r, terms)) : rows;
+
+    const years = new Set<number>();
+    const categories = new Map<number, string>();
     const matrix: Record<string, Record<string, number>> = {};
-    for (const r of rows) {
-      const y = Number(r.y);
-      if (!years.includes(y)) years.push(y);
-      if (!categories.includes(r.categoryName)) categories.push(r.categoryName);
-      (matrix[y] ??= {})[r.categoryName] = num(r.total);
+    for (const r of found) {
+      const year = Number(String(r.date).slice(0, 4));
+      years.add(year);
+      categories.set(r.categoryID, r.categoryName);
+      const byCategory = (matrix[year] ??= {});
+      byCategory[r.categoryID] = round2((byCategory[r.categoryID] ?? 0) + Number(r.amount));
     }
-    return { years: years.sort((a, b) => a - b), categories, matrix };
+    return {
+      years: [...years].sort((a, b) => a - b),
+      categories: [...categories.entries()].sort((a, b) => a[0] - b[0]).map(([id, name]) => ({ id, name })),
+      matrix,
+    };
   }
 
   /**
-   * Recap annuale. Replica la logica dell'app PHP, compresa la scelta di
-   * usare `currentValue` per gli investimenti (la dashboard usa invece
-   * `investedAmount`: incoerenza storica, mantenuta per parità funzionale).
-   * Calcolato in JS partendo da aggregazioni per anno, per restare portabile.
+   * Recap annuale (calcolato in JS partendo da aggregazioni per anno, per restare portabile).
+   * Investimenti = somma di `investedAmount` (come la dashboard); Profitti = `currentValue - investedAmount`
+   * sugli investimenti che hanno un valore attuale (se manca, contano 0); Patrimonio = Risparmi + Investimenti + Profitti.
    */
   async getRecap(userId: number): Promise<RecapRow[]> {
     const d = this.db.dialect;
@@ -168,8 +190,9 @@ export class ReportRepository {
       this.db.query<{ y: number; total: number }>(
         `SELECT ${d.yearOf('`date`')} AS y, SUM(\`currentAmount\`) AS total
          FROM \`saving\` WHERE \`userID\` = ? GROUP BY y`, [userId]),
-      this.db.query<{ y: number; total: number }>(
-        `SELECT ${d.yearOf('`startDate`')} AS y, SUM(\`currentValue\`) AS total
+      this.db.query<{ y: number; total: number; profit: number }>(
+        `SELECT ${d.yearOf('`startDate`')} AS y, SUM(\`investedAmount\`) AS total,
+           SUM(CASE WHEN \`currentValue\` IS NULL THEN 0 ELSE \`currentValue\` - \`investedAmount\` END) AS profit
          FROM \`investment\` WHERE \`userID\` = ? AND \`startDate\` IS NOT NULL GROUP BY y`, [userId]),
     ]);
 
@@ -187,6 +210,7 @@ export class ReportRepository {
         const totalExpense = num(e?.total);
         const totalSaving = num(by(saving, year)?.total);
         const totalInvestment = num(by(investment, year)?.total);
+        const totalProfit = num(by(investment, year)?.profit);
         return {
           year,
           totalIncome,
@@ -197,7 +221,8 @@ export class ReportRepository {
           expensePriority1: num(e?.p1),
           totalSaving,
           totalInvestment,
-          totalWealth: round2(totalSaving + totalInvestment),
+          totalProfit,
+          totalWealth: round2(totalSaving + totalInvestment + totalProfit),
           expensePct: pct(totalExpense, totalIncome),
           savingPct: pct(totalSaving, totalIncome),
           investmentPct: pct(totalInvestment, totalIncome),

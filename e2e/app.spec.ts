@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runMigrations } from '../src/main/db/migrate';
 import { SQLITE_MIGRATIONS } from '../src/main/db/schema';
+import { priorityColor, typeColors } from '../src/renderer/lib/colors';
 import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
 
 /**
@@ -162,10 +163,11 @@ test('impostazioni: informazioni e sezione MySQL', async () => {
 
 test.describe('tabelle: leggibilità e altezza', () => {
   test.beforeAll(async () => {
-    const l = await call<{ accounts: { id: number }[]; categories: { id: number }[] }>('getLookups');
+    const l = await call<{ accounts: { id: number }[]; categories: { id: number; groupName: string }[] }>('getLookups');
+    const expenseCategory = l.categories.find((c) => c.groupName === 'Expense')!; // le categorie sono in ordine di id: la prima è un'entrata
     for (let i = 1; i <= 12; i++) {
       await call('createEntity', 'expense', {
-        date: today, name: `Voce ${i}`, categoryID: l.categories[0].id, accountID: l.accounts[0].id, amount: i, currency: 'EUR',
+        date: today, name: `Voce ${i}`, categoryID: expenseCategory.id, accountID: l.accounts[0].id, amount: i, currency: 'EUR',
       });
     }
   });
@@ -269,9 +271,10 @@ test.describe('esportazione CSV', () => {
   });
 
   test('esporta le entrate con nomi leggibili in un file CSV con BOM', async () => {
-    const l = await call<{ accounts: { id: number }[]; categories: { id: number }[] }>('getLookups');
+    const l = await call<{ accounts: { id: number }[]; categories: { id: number; groupName: string }[] }>('getLookups');
+    const incomeCategory = l.categories.find((c) => c.groupName === 'Income')!;
     await call('createEntity', 'income', {
-      date: today, name: 'Stipendio test', categoryID: l.categories[0].id, accountID: l.accounts[0].id, amount: 1234.5, currency: 'EUR',
+      date: today, name: 'Stipendio test', categoryID: incomeCategory.id, accountID: l.accounts[0].id, amount: 1234.5, currency: 'EUR',
     });
     const target = join(tmpDir, 'entrate.csv');
     // La finestra di salvataggio nativa non è pilotabile: la sostituiamo nel processo principale.
@@ -533,6 +536,296 @@ test.describe('database in CSV (F18)', () => {
     // i dati non sono cambiati
     const l = await call<{ categoryGroups: { name: string }[] }>('getLookups');
     expect(l.categoryGroups.some((g) => g.name === 'Spese-e2e')).toBe(true);
+  });
+});
+
+type Lk = {
+  accounts: { id: number; name: string }[];
+  categories: { id: number; name: string; groupName: string; groupType: string; groupColor: string | null; priority: number }[];
+  categoryGroups: { id: number; name: string; type: string; color: string | null }[];
+};
+const lookups = () => call<Lk>('getLookups');
+/** Riapre una pagina passando dalla Home: i dati creati via API mentre si è già sulla pagina non la ricaricano da soli. */
+const reopen = async (label: string) => {
+  await nav('Home');
+  await nav(label);
+};
+const inType = (l: Lk, type: string) => l.categories.filter((c) => c.groupType === type);
+const num = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
+
+test.describe('filtro anni, ricerca e riepiloghi (F26)', () => {
+  test('il filtro Anno parte da 10 anni fa', async () => {
+    await reopen('Spese');
+    const years = page.getByTestId('period-filter').getByLabel('Anno').locator('option');
+    await expect(years).toHaveCount(12);
+    await expect(years.first()).toHaveText(String(new Date().getFullYear() - 10));
+    await expect(years.last()).toHaveText(String(new Date().getFullYear() + 1));
+  });
+
+  test('Spese: la ricerca (anche senza accenti) restringe tabella, riepiloghi e grafico, e si svuota', async () => {
+    const l = await lookups();
+    const cat = inType(l, 'EXPENSE')[0];
+    await call('createEntity', 'expense', {
+      date: today, name: 'Caffè zzricerca', description: 'zzcolazione veloce', tags: 'zzbar', categoryID: cat.id,
+      accountID: l.accounts[0].id, amount: 5.5, currency: 'EUR',
+    });
+    await reopen('Spese');
+    const manager = page.getByTestId('manager-expense');
+    const search = page.getByTestId('search-input');
+    await expect(search).toHaveAttribute('placeholder', /tag/);
+    await expect(manager.locator('tbody tr').first()).toBeVisible();
+    const before = await manager.locator('tbody tr').count();
+    expect(before).toBeGreaterThan(5);
+
+    await search.fill('caffe zzricerca'); // senza accento e con più parole
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+    await expect(manager).toContainText('Caffè zzricerca');
+    await expect(page.getByTestId('search-count')).toHaveText('1 risultato per «caffe zzricerca»');
+    // tabelle accessorie e grafico seguono la ricerca
+    await expect(page.getByTestId('summary-category').locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByTestId('summary-category').locator('tfoot')).toContainText('5,50');
+    await expect(page.getByTestId('summary-priority').locator('tfoot')).toContainText('5,50');
+    await expect(page.getByTestId('chart-expense')).toHaveAttribute('data-colors', /^\["#[0-9a-f]{6}"\]$/i);
+
+    // campi: descrizione, tag, categoria, data
+    for (const [text, rows] of [['zzcolazione', 1], ['zzbar', 1], ['ZZBAR', 1]] as const) {
+      await search.fill(text);
+      await expect(manager.locator('tbody tr'), text).toHaveCount(rows);
+    }
+    await search.fill(`${cat.name} zzricerca`);
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+    const [y, m, d] = today.split('-');
+    await search.fill(`${d}/${m}/${y} zzricerca`);
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+    await search.fill(`${m}/${y} zzricerca`);
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+    await search.fill('01/01/1999');
+    await expect(page.getByTestId('search-count')).toContainText('Nessun risultato');
+    await expect(manager.getByText('Nessun elemento')).toBeVisible();
+
+    // la ricerca si svuota con ✕ e con Esc e ripristina l'elenco
+    await search.fill('zzricerca');
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+    await page.getByTestId('search-clear').click();
+    await expect(search).toHaveValue('');
+    await expect(manager.locator('tbody tr')).toHaveCount(before);
+    await expect(page.getByTestId('search-count')).toHaveCount(0);
+    await search.fill('zzricerca');
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+  });
+
+  test('la ricerca resta attiva cambiando il periodo e l\'esportazione contiene solo le righe trovate', async () => {
+    await reopen('Spese');
+    const manager = page.getByTestId('manager-expense');
+    await page.getByTestId('search-input').fill('zzricerca');
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('year');
+    await expect(manager.locator('tbody tr')).toHaveCount(1); // stessa ricerca, periodo più ampio
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('all');
+    await expect(manager.locator('tbody tr')).toHaveCount(1);
+
+    const out = join(tmpDir, 'spese-trovate.csv');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog;
+    }, out);
+    await page.getByTestId('export-expense').click();
+    await expect(page.getByTestId('csv-info-expense')).toContainText('CSV salvato: 1 riga');
+    const text = readFileSync(out, 'utf8');
+    expect(text).toContain('Caffè zzricerca');
+    expect(text).not.toContain('Voce 1');
+    await page.getByTestId('search-input').fill('');
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('month');
+  });
+
+  test('Entrate: la ricerca aggiorna anche il grafico per anno e categoria', async () => {
+    const l = await lookups();
+    const [c1, c2] = inType(l, 'INCOME');
+    for (const [cat, name, amount] of [[c1, 'Busta zzpaga', 1000], [c2, 'Premio zzbonus', 300]] as const) {
+      await call('createEntity', 'income', { date: today, name, categoryID: cat.id, accountID: l.accounts[0].id, amount, currency: 'EUR' });
+    }
+    await reopen('Entrate');
+    const chart = page.getByTestId('chart-income');
+    await expect(chart).toBeVisible();
+    const colorsAll = JSON.parse((await chart.getAttribute('data-colors')) as string) as string[];
+    expect(colorsAll.length).toBeGreaterThanOrEqual(2);
+
+    await page.getByTestId('search-input').fill('zzbonus');
+    await expect(page.getByTestId('manager-income').locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByTestId('summary-priority').locator('tfoot')).toContainText('300,00');
+    await expect.poll(async () => JSON.parse((await chart.getAttribute('data-colors')) as string).length).toBe(1);
+    await page.getByTestId('search-input').fill('');
+  });
+
+  test('Risparmi e Investimenti: ricerca su nome e totale che segue le righe trovate (senza tag)', async () => {
+    const l = await lookups();
+    await call('createEntity', 'saving', { date: today, name: 'Fondo zzvacanza', categoryID: inType(l, 'SAVING')[0].id, accountID: l.accounts[0].id, currentAmount: 250, currency: 'EUR' });
+    await call('createEntity', 'investment', { startDate: today, name: 'ETF zzmondo', categoryID: inType(l, 'INVESTMENT')[0].id, accountID: l.accounts[0].id, investedAmount: 1000, currentValue: 1100, currency: 'EUR' });
+
+    await reopen('Risparmi');
+    await expect(page.getByTestId('search-input')).not.toHaveAttribute('placeholder', /tag/);
+    await page.getByTestId('search-input').fill('zzvacanza');
+    await expect(page.getByTestId('manager-saving').locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByTestId('manager-saving').locator('.table-total')).toHaveText('Totale: 250,00');
+
+    await reopen('Investimenti');
+    await page.getByTestId('search-input').fill('zzmondo');
+    await expect(page.getByTestId('manager-investment').locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByTestId('manager-investment').locator('.table-total')).toHaveText('Totale: 1.000,00');
+    await page.getByTestId('search-input').fill('inesistente zzmondo');
+    await expect(page.getByTestId('manager-investment').getByText('Nessun elemento')).toBeVisible();
+  });
+
+  test('«Per categoria» e «Per priorità» mostrano il numero di mesi della media', async () => {
+    await reopen('Spese');
+    await expect(page.getByTestId('months-category')).toHaveText('1 mese'); // filtro Mese
+    await expect(page.getByTestId('months-priority')).toHaveText('1 mese');
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('year');
+    const expected = new Date().getMonth() + 1; // anno corrente: mesi trascorsi
+    await expect(page.getByTestId('months-category')).toHaveText(expected === 1 ? '1 mese' : `${expected} mesi`);
+    await page.getByTestId('period-filter').getByLabel('Anno').selectOption(String(new Date().getFullYear() - 1));
+    await expect(page.getByTestId('months-category')).toHaveText('12 mesi'); // anno passato
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('month');
+    await page.getByTestId('period-filter').getByLabel('Anno').selectOption(String(new Date().getFullYear()));
+  });
+
+  test('con una ricerca la media usa comunque i mesi del periodo', async () => {
+    await reopen('Spese');
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('year');
+    const months = new Date().getMonth() + 1;
+    await page.getByTestId('search-input').fill('zzricerca');
+    await expect(page.getByTestId('months-category')).toHaveText(months === 1 ? '1 mese' : `${months} mesi`);
+    await expect(page.getByTestId('summary-category').locator('tbody tr').first()).toContainText(`${(5.5 / months).toFixed(2).replace('.', ',')}`);
+    await page.getByTestId('search-input').fill('');
+    await page.getByTestId('period-filter').getByLabel('Filtro').selectOption('month');
+  });
+});
+
+test.describe('ordine per id (F26)', () => {
+  test('«Per categoria» segue l\'ordine della tabella category, non l\'importo', async () => {
+    const l = await lookups();
+    const expense = inType(l, 'EXPENSE').filter((c) => c.groupName === 'Expense');
+    const first = expense[0];
+    const last = expense[expense.length - 1];
+    // la PRIMA categoria (id minore) con un importo piccolo, l'ULTIMA con uno enorme: per importo l'ordine sarebbe inverso
+    await call('createEntity', 'expense', { date: today, name: 'Piccola zzid', categoryID: first.id, accountID: l.accounts[0].id, amount: 1, currency: 'EUR' });
+    await call('createEntity', 'expense', { date: today, name: 'Enorme zzid', categoryID: last.id, accountID: l.accounts[0].id, amount: 99999, currency: 'EUR' });
+    await reopen('Spese');
+    const names = await page.getByTestId('summary-category').locator('tbody tr td:first-child').allInnerTexts();
+    const idOf = new Map(l.categories.map((c) => [c.name, c.id]));
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    expect(names).toContain(first.name);
+    expect(names).toContain(last.name);
+    const ids = names.map((n) => idOf.get(n)!);
+    expect(ids).toEqual([...ids].sort((a, b) => a - b)); // già in ordine di id
+    expect(names.indexOf(first.name)).toBeLessThan(names.indexOf(last.name));
+  });
+
+  test('Anagrafiche e menu delle categorie nei form sono in ordine di id', async () => {
+    const l = await lookups();
+    await reopen('Anagrafiche');
+    const rowNames = await page.getByTestId('manager-category').locator('tbody tr td:nth-child(2)').allInnerTexts();
+    expect(rowNames).toEqual(l.categories.map((c) => c.name));
+    const groupNames = await page.getByTestId('manager-categorygroup').locator('tbody tr td:first-child').allInnerTexts();
+    expect(groupNames).toEqual(l.categoryGroups.map((g) => g.name));
+
+    await reopen('Spese');
+    await page.getByTestId('new-expense').click();
+    const options = (await page.getByLabel('Categoria').locator('option').allTextContents()).filter((o) => o.includes('›'));
+    const expected = l.categories.filter((c) => c.groupType === 'EXPENSE' || c.groupType === 'ANY').map((c) => `${c.groupName} › ${c.name}`);
+    expect(options).toEqual(expected);
+    await page.getByRole('button', { name: 'Annulla' }).click();
+  });
+});
+
+test.describe('colori dei grafici dai gruppi (F27)', () => {
+  const colorsOf = async (testId: string) => JSON.parse((await page.getByTestId(testId).getAttribute('data-colors')) as string) as string[];
+
+  test('Home e Recap: le serie usano i colori dei gruppi (e li seguono se cambiano)', async () => {
+    const l = await lookups();
+    const expected = typeColors(l.categoryGroups);
+    const order = [expected.INCOME, expected.EXPENSE, expected.SAVING, expected.INVESTMENT];
+    expect(new Set(order).size).toBe(4); // i colori dei gruppi di default sono quattro e distinti
+    await nav('Home');
+    await expect.poll(() => colorsOf('chart-home-totals')).toEqual(order);
+    await expect.poll(() => colorsOf('chart-home-monthly')).toEqual(order);
+    await reopen('Recap');
+    await expect.poll(() => colorsOf('chart-recap')).toEqual(order);
+
+    // cambiando il colore del gruppo Entrata i grafici lo seguono
+    const income = l.categoryGroups.find((g) => g.type === 'INCOME' && g.color)!;
+    await call('updateEntity', 'categorygroup', income.id, { color: '#112233' });
+    await nav('Home');
+    await expect.poll(() => colorsOf('chart-home-totals')).toEqual(['#112233', ...order.slice(1)]);
+    await reopen('Recap');
+    await expect.poll(() => colorsOf('chart-recap')).toEqual(['#112233', ...order.slice(1)]);
+    await call('updateEntity', 'categorygroup', income.id, { color: income.color });
+  });
+
+  test('Spese: due rossi, uno per le categorie principali (priorità 0) e uno per le extra', async () => {
+    const l = await lookups();
+    const expense = inType(l, 'EXPENSE').filter((c) => c.groupName === 'Expense');
+    const principal = expense.find((c) => c.priority === 0)!;
+    const extra = expense.find((c) => c.priority === 1)!;
+    expect(principal && extra).toBeTruthy();
+    for (const cat of [principal, extra]) {
+      await call('createEntity', 'expense', { date: today, name: cat === principal ? 'Colore zzcolmain' : 'Colore zzcolextra', categoryID: cat.id, accountID: l.accounts[0].id, amount: 10, currency: 'EUR' });
+    }
+    await reopen('Spese');
+    const base = principal.groupColor ?? typeColors(l.categoryGroups).EXPENSE;
+    // nel grafico ci sono i due rossi (principali / extra); altri gruppi dei dati di prova possono aggiungere i propri colori
+    await expect.poll(() => colorsOf('chart-expense')).toEqual(expect.arrayContaining([base, priorityColor(base, 1)]));
+    expect(base).not.toBe(priorityColor(base, 1));
+    await expect(page.getByTestId('expense-legend')).toContainText('Principali');
+    await expect(page.getByTestId('expense-legend')).toContainText('Extra');
+    // la ricerca che trova solo una categoria extra lascia un solo colore: la sfumatura più scura
+    await page.getByTestId('search-input').fill('zzcolextra');
+    await expect.poll(() => colorsOf('chart-expense')).toEqual([priorityColor(base, 1)]);
+    await expect(page.getByTestId('expense-legend')).not.toContainText('Principali');
+    await page.getByTestId('search-input').fill('');
+  });
+
+  test('Entrate: le categorie dello stesso gruppo hanno sfumature diverse del colore del gruppo', async () => {
+    await reopen('Entrate');
+    const api = await call<{ categories: { id: number }[] }>('getIncomeByYearCategory');
+    expect(api.categories.length).toBeGreaterThanOrEqual(2);
+    await expect.poll(async () => (await colorsOf('chart-income')).length).toBe(api.categories.length);
+    const colors = await colorsOf('chart-income');
+    expect(new Set(colors).size).toBe(colors.length); // tutte distinte
+  });
+});
+
+test.describe('Recap: Investimenti e Profitti (F28)', () => {
+  test('Investimenti = importo investito, Profitti = valore attuale - investito, Patrimonio = Risparmi + Investimenti + Profitti', async () => {
+    const l = await lookups();
+    const mk = (name: string, invested: number, current: number | null) =>
+      call('createEntity', 'investment', {
+        startDate: today, name, categoryID: inType(l, 'INVESTMENT')[0].id, accountID: l.accounts[0].id,
+        investedAmount: invested, currentValue: current, currency: 'EUR',
+      });
+    await mk('Guadagno zzrecap', 2000, 2300); // +300
+    await mk('Perdita zzrecap', 500, 450); // -50
+    await mk('Senza valore zzrecap', 100, null); // profitto 0
+
+    const recap = await call<{ year: number; totalInvestment: number; totalProfit: number; totalSaving: number; totalWealth: number }[]>('getRecap');
+    const row = recap.find((r) => r.year === new Date().getFullYear())!;
+
+    await reopen('Recap');
+    const headers = await page.locator('thead th').allInnerTexts();
+    const clean = headers.map((h) => h.replace(/[▲▼]/g, '').trim());
+    expect(clean).toEqual(expect.arrayContaining(['Investimenti', 'Profitti', 'Patrimonio']));
+    expect(clean.indexOf('Profitti')).toBe(clean.indexOf('Investimenti') + 1); // la colonna è subito dopo
+    const cells = await page.locator('tbody tr', { hasText: String(new Date().getFullYear()) }).first().locator('td').allInnerTexts();
+    const at = (label: string) => num(cells[clean.indexOf(label)]);
+    expect(at('Investimenti')).toBeCloseTo(row.totalInvestment, 2);
+    expect(at('Profitti')).toBeCloseTo(row.totalProfit, 2);
+    expect(row.totalInvestment).toBeGreaterThanOrEqual(2600); // 2000 + 500 + 100 (non il valore attuale)
+    expect(row.totalProfit).toBeGreaterThanOrEqual(250); // +300 - 50 + 0
+    expect(at('Patrimonio')).toBeCloseTo(at('Risparmi') + at('Investimenti') + at('Profitti'), 2);
+
+    // la colonna si ordina come le altre
+    await page.getByTestId('sort-totalProfit').click();
+    await expect(page.getByTestId('sort-totalProfit')).toHaveAttribute('aria-sort', 'ascending');
   });
 });
 

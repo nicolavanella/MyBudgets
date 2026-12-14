@@ -120,9 +120,9 @@ describe('riepiloghi spese/entrate (F3, F4)', () => {
   it('entrate per anno e categoria', async () => {
     const r = await reports.getIncomeByYearCategory(f.userId);
     expect(r.years).toEqual([2025, 2026]);
-    expect(r.categories).toEqual(['Stipendio']);
-    expect(r.matrix['2026']['Stipendio']).toBe(4100);
-    expect(r.matrix['2025']['Stipendio']).toBe(1500);
+    expect(r.categories).toEqual([{ id: f.catSalary, name: 'Stipendio' }]);
+    expect(r.matrix['2026'][String(f.catSalary)]).toBe(4100);
+    expect(r.matrix['2025'][String(f.catSalary)]).toBe(1500);
   });
 });
 
@@ -134,13 +134,32 @@ describe('recap annuale (F7)', () => {
     expect(y).toMatchObject({
       totalIncome: 4100, incomePriority0: 4100, incomeOther: 0,
       totalExpense: 840.5, expensePriority0: 600, expensePriority1: 240.5,
-      totalSaving: 400, totalInvestment: 1100, totalWealth: 1500,
+      totalSaving: 400, totalInvestment: 1000, totalProfit: 100, totalWealth: 1500,
     });
     expect(y.expensePct).toBe(20.5);
     expect(y.savingPct).toBe(9.76);
-    expect(y.investmentPct).toBe(26.83);
+    expect(y.investmentPct).toBe(24.39); // calcolata sull'importo investito
     expect(y.savingRate).toBe(79.5);
   });
+  it('Investimenti = importo investito; Profitti = valore attuale - investito; Patrimonio = Risparmi + Investimenti + Profitti', async () => {
+    const add = (name: string, invested: number, current: number | null, start: string | null) =>
+      f.db.execute(
+        'INSERT INTO `investment` (`userID`,`accountID`,`categoryID`,`name`,`investedAmount`,`currentValue`,`currency`,`startDate`) VALUES (?,?,?,?,?,?,?,?)',
+        [3, f.accountA, f.catExtra, name, invested, current, 'EUR', start],
+      );
+    await add('Senza valore attuale', 500, null, '2026-02-01'); // valore sconosciuto: profitto 0
+    await add('In perdita', 200, 150, '2026-03-01'); // -50
+    await add('Altro anno', 300, 360, '2025-06-01'); // +60 nel 2025
+    const recap = await reports.getRecap(f.userId);
+    const y26 = recap.find((r) => r.year === 2026)!;
+    expect(y26.totalInvestment).toBe(1700); // 1000 + 500 + 200 (non il valore attuale)
+    expect(y26.totalProfit).toBe(50); // +100 + 0 - 50
+    expect(y26.totalWealth).toBe(400 + 1700 + 50);
+    expect(y26.investmentPct).toBe(41.46); // 1700 / 4100
+    const y25 = recap.find((r) => r.year === 2025)!;
+    expect(y25).toMatchObject({ totalInvestment: 300, totalProfit: 60 });
+  });
+
   it('anno con sole spese: percentuali a zero e nessuna riga con anno nullo', async () => {
     await insertExpense(f.db, f, { date: '2024-01-01', amount: 10, categoryID: f.catExtra });
     const recap = await reports.getRecap(f.userId);

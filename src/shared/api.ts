@@ -14,7 +14,8 @@ export interface ApiContract {
   appInfo(): Promise<AppInfo>;
   getLookups(): Promise<Lookups>;
 
-  listEntities(key: EntityKey, period?: Period): Promise<Row[]>;
+  /** `search`: testo libero (solo Spese, Entrate, Risparmi, Investimenti), vedi `repositories/search.ts`. */
+  listEntities(key: EntityKey, period?: Period, search?: string): Promise<Row[]>;
   createEntity(key: EntityKey, data: Row): Promise<Row>;
   updateEntity(key: EntityKey, id: number, data: Row): Promise<Row>;
   deleteEntity(key: EntityKey, id: number): Promise<void>;
@@ -22,8 +23,8 @@ export interface ApiContract {
   getDashboard(period: Period): Promise<DashboardData>;
   getAccountsWithBalance(): Promise<AccountWithBalance[]>;
   getAccountMovements(accountId: number): Promise<AccountMovement[]>;
-  getSummary(kind: 'expense' | 'income', period: Period): Promise<SummaryData>;
-  getIncomeByYearCategory(): Promise<IncomeByYearCategory>;
+  getSummary(kind: 'expense' | 'income', period: Period, search?: string): Promise<SummaryData>;
+  getIncomeByYearCategory(search?: string): Promise<IncomeByYearCategory>;
   getRecap(): Promise<RecapRow[]>;
 
   listWealth(): Promise<WealthRow[]>;
@@ -32,7 +33,7 @@ export interface ApiContract {
   deleteWealth(year: number): Promise<void>;
 
   /** Esporta Spese, Entrate, Risparmi, Investimenti, Conti o Trasferimenti (con nomi leggibili). */
-  exportEntityCsv(key: EntityKey, period?: Period): Promise<CsvExportResult>;
+  exportEntityCsv(key: EntityKey, period?: Period, search?: string): Promise<CsvExportResult>;
   importExpensesCsv(text: string): Promise<CsvImportResult>;
   importFromMysql(config: MysqlConnectionConfig): Promise<MysqlImportResult>;
 

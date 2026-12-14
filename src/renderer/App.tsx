@@ -77,13 +77,13 @@ function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: b
       {lookups.error && <p className="error">{lookups.error}</p>}
       {l && (
         <main key={page}>
-          {page === 'home' && <DashboardPage />}
+          {page === 'home' && <DashboardPage lookups={l} />}
           {page === 'income' && <MovementsPage kind="income" lookups={l} />}
           {page === 'expense' && <MovementsPage kind="expense" lookups={l} />}
           {page === 'saving' && <MovementsPage kind="saving" lookups={l} />}
           {page === 'investment' && <MovementsPage kind="investment" lookups={l} />}
           {page === 'accounts' && <AccountsPage lookups={l} onLookupsChanged={lookups.reload} />}
-          {page === 'recap' && <RecapPage />}
+          {page === 'recap' && <RecapPage lookups={l} />}
           {page === 'wealth' && <WealthPage />}
           {page === 'registry' && <RegistryPage lookups={l} onLookupsChanged={lookups.reload} />}
           {page === 'settings' && <SettingsPage dataVersion={epoch} isAdmin={isAdmin} onDataChanged={refresh} />}

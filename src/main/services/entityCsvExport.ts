@@ -5,6 +5,7 @@ import { validationError } from '../errors';
 import { CrudRepository } from '../repositories/crudRepository';
 import { LookupRepository } from '../repositories/lookupRepository';
 import { ReportRepository } from '../repositories/reportRepository';
+import { filterEntityRows, parseSearchTerms } from '../repositories/search';
 import { stringifyCsv } from './csv';
 
 /** Entità esportabili e prefisso del nome file. */
@@ -35,17 +36,20 @@ export async function exportEntityCsv(
   key: EntityKey,
   period?: Period,
   now: Date = new Date(),
+  search?: string,
 ): Promise<CsvExportResult> {
   const prefix = EXPORTABLE[key];
   if (!prefix) throw validationError(`Esportazione CSV non disponibile per «${ENTITIES[key]?.labelPlural ?? key}»`);
   const meta = ENTITIES[key];
 
-  const rows: Row[] =
+  let rows: Row[] =
     key === 'account'
       ? await new ReportRepository(db).getAccountsWithBalance(userId)
       : await new CrudRepository(db).list(key, userId, period);
 
   const lookups = await new LookupRepository(db).getAll(userId);
+  // Il file contiene ciò che si vede in tabella: con una ricerca attiva, solo le righe trovate.
+  rows = filterEntityRows(key, rows, lookups, parseSearchTerms(search));
   const nameOf = (lookup: string | undefined, value: unknown): string => {
     const id = Number(value);
     switch (lookup) {

@@ -31,6 +31,9 @@ export interface FieldMeta {
   required?: boolean;
   lookup?: LookupKey;
   maxLength?: number;
+  /** Espressione regolare (testo) che il valore deve rispettare, con il messaggio da mostrare. */
+  pattern?: string;
+  patternMessage?: string;
   /** Valori ammessi per un `select` con elenco fisso (alternativa a `lookup`). */
   options?: { value: string; label: string }[];
   /** Valore usato in creazione se il campo non viene fornito. */
@@ -224,7 +227,7 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
     label: 'Categoria',
     labelPlural: 'Categorie',
     userScoped: false,
-    orderBy: '`groupID`, `name`',
+    orderBy: '`id`', // ordine originale della tabella (anche per i menu dei form)
     fields: [
       { name: 'groupID', label: 'Gruppo', type: 'select', lookup: 'categorygroup', required: true },
       { name: 'name', label: 'Nome', type: 'text', required: true, maxLength: 100 },
@@ -241,7 +244,7 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
     label: 'Gruppo di categorie',
     labelPlural: 'Gruppi di categorie',
     userScoped: false,
-    orderBy: '`name`',
+    orderBy: '`id`',
     fields: [
       { name: 'name', label: 'Nome', type: 'text', required: true, maxLength: 100 },
       { name: 'description', label: 'Descrizione', type: 'textarea' },
@@ -254,7 +257,14 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
         default: 'ANY',
         options: CATEGORY_TYPES.map((t) => ({ value: t, label: CATEGORY_TYPE_LABELS[t] })),
       },
-      { name: 'color', label: 'Colore (#RRGGBB)', type: 'text', maxLength: 7 },
+      {
+        name: 'color',
+        label: 'Colore (#RRGGBB)',
+        type: 'text',
+        maxLength: 7,
+        pattern: '^#[0-9A-Fa-f]{6}$',
+        patternMessage: 'Colore non valido: usa il formato #RRGGBB (es. #198754)',
+      },
     ],
     listColumns: ['name', 'description', 'type', 'icon', 'color'],
   },

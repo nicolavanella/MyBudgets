@@ -43,11 +43,11 @@ export function defaultPeriod(filter: Period['filter'] = 'month', now: Date = ne
   return { filter, month: now.getMonth() + 1, year: now.getFullYear() };
 }
 
-/** Anni selezionabili: da 5 anni fa a un anno nel futuro (come l'app PHP). */
+/** Anni selezionabili: da 10 anni fa a un anno nel futuro. */
 export function yearOptions(now: Date = new Date()): number[] {
   const y = now.getFullYear();
   const out: number[] = [];
-  for (let i = y - 5; i <= y + 1; i++) out.push(i);
+  for (let i = y - 10; i <= y + 1; i++) out.push(i);
   return out;
 }
 

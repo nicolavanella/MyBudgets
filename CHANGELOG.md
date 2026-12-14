@@ -2,6 +2,38 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.6.0] — 2026-11-13
+
+Colori dai gruppi, ricerca, mesi della media, ordine per id e nuovo Recap.
+
+### Aggiunto
+- **Ricerca** (F26) in Spese, Entrate, Risparmi e Investimenti, dopo i filtri Mese/Anno: nome, descrizione, categoria, data, conto e tag (tag solo in Spese ed Entrate). Più parole in AND, senza distinguere maiuscole e accenti; la data si cerca come appare o in formato ISO. Aggiorna tabella, totale, riepiloghi e grafici; con pulsante «✕», tasto Esc e conteggio dei risultati.
+- **Mesi della media** nelle tabelle «Per categoria» e «Per priorità» di Spese ed Entrate (come nel PHP).
+- **Colonna Profitti** nel Recap (`currentValue − investedAmount`).
+- Validazione del colore dei gruppi (`#RRGGBB`) e anteprima del colore nell'elenco dei gruppi.
+- 32 nuovi test unitari/integrazione e 13 nuovi scenari end-to-end.
+
+### Modificato
+- **Colori dei grafici dai gruppi di categorie** (F27): Home e Recap usano il colore del gruppo di ogni tipo; Spese per categoria usa il colore del gruppo di ogni categoria con un rosso più scuro per le «extra» (e legenda Principali/Extra); Entrate per anno usa sfumature del colore del gruppo.
+- **Ordine per id** delle categorie in «Per categoria» (prima per importo), in Anagrafiche e nei menu dei form; anche i gruppi in Anagrafiche e nei menu.
+- **Recap**: Investimenti = `investedAmount` (prima `currentValue`); Patrimonio = Risparmi + Investimenti + Profitti; «Inv. %» sull'investito.
+- Il filtro Anno mostra 10 anni indietro (prima 5).
+- L'esportazione CSV con una ricerca attiva contiene solo le righe trovate.
+
+### Risolto
+- L'incoerenza storica tra Home (somma di `investedAmount`) e Recap (somma di `currentValue`).
+
+### Motivazioni
+- I colori dei gruppi sono già nei dati: usarli rende i grafici coerenti con le categorie e modificabili senza toccare il codice.
+- Ordine per id: è l'ordine «naturale» definito in Anagrafiche, uguale in tutta l'app.
+- Con una ricerca la media usa i mesi del periodo per restare confrontabile con quella del totale.
+
+### Impatto
+- **Nessuna migrazione dei dati** da 0.5.0.
+- Cambia l'ordine con cui compaiono le categorie (per id) e i colori dei grafici. Nel Recap cambiano i valori della colonna Investimenti (ora l'investito) e di Patrimonio e Inv. %: diverse rispetto a prima per gli investimenti il cui valore attuale differisce dall'investito.
+- Gruppi senza colore o «Generici» senza colore usano un colore predefinito del tipo o un grigio neutro.
+- Non incluso: ricerca per altri campi (es. note, fonte, importo), ricerca nelle altre pagine.
+
 ## [0.5.0] — 2026-11-11
 
 Profilo utente, backup automatico e permessi di amministratore.

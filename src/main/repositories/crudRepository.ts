@@ -187,6 +187,9 @@ export class CrudRepository {
         if (field.maxLength && text.length > field.maxLength) {
           throw validationError(`${field.label}: massimo ${field.maxLength} caratteri`, field.name);
         }
+        if (field.pattern && !new RegExp(field.pattern).test(text)) {
+          throw validationError(field.patternMessage ?? `${field.label}: formato non valido`, field.name);
+        }
         return text;
       }
       case 'number':
