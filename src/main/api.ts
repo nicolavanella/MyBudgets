@@ -12,7 +12,9 @@ import { WealthRepository } from './repositories/wealthRepository';
 import { importExpensesCsv } from './services/csvService';
 import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseTables } from './services/dbCsv';
 import { exportEntityCsv } from './services/entityCsvExport';
+import { CryptoService } from './crypto/service';
 import { EtfService } from './etf/service';
+import { getEntrySuggestions } from './services/suggestions';
 import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
 import { assertAdmin } from './auth/permissions';
@@ -76,6 +78,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const wealth = new WealthRepository(db);
   const lookups = new LookupRepository(db);
   const etf = new EtfService(db, { now, fetchFn: deps.fetchFn });
+  const crypto = new CryptoService(db, { now, fetchFn: deps.fetchFn });
   const needBackup = () => {
     if (!deps.backup) throw validationError('Backup non disponibile');
     return deps.backup;
@@ -97,6 +100,11 @@ export function createApi(deps: ApiDependencies): ApiContract {
     createEntity: async (key, data) => crud.create(assertEntity(key), uid(), data),
     updateEntity: async (key, id, data) => crud.update(assertEntity(key), uid(), Number(id), data),
     deleteEntity: async (key, id) => crud.delete(assertEntity(key), uid(), Number(id)),
+
+    getEntrySuggestions: async (kind) => {
+      if (kind !== 'expense' && kind !== 'income') throw validationError('Tipo di voce non valido');
+      return getEntrySuggestions(db, uid(), kind);
+    },
 
     getDashboard: async (period) => reports.getDashboard(uid(), assertPeriod(period)),
     getAccountsWithBalance: () => reports.getAccountsWithBalance(uid()),
@@ -124,6 +132,14 @@ export function createApi(deps: ApiDependencies): ApiContract {
     fetchEtfPrices: async (symbols) => etf.fetchPrices(uid(), symbols),
     saveEtfPrices: async (rows) => etf.savePrices(uid(), rows),
     exportEtfCsv: async (view, period, search) => etf.exportCsv(uid(), view, period ? assertPeriod(period) : undefined, search),
+
+    getCryptoOverview: async (period, search) => crypto.overview(uid(), period ? assertPeriod(period) : undefined, search),
+    createCryptoOperation: async (input) => crypto.create(uid(), input),
+    updateCryptoOperation: async (id, input) => crypto.update(uid(), Number(id), input),
+    deleteCryptoOperation: async (id) => crypto.delete(uid(), Number(id)),
+    fetchCryptoPrices: async (tickers) => crypto.fetchPrices(uid(), tickers),
+    saveCryptoPrices: async (rows) => crypto.savePrices(uid(), rows),
+    exportCryptoCsv: async (view, period, search) => crypto.exportCsv(uid(), view, period ? assertPeriod(period) : undefined, search),
 
     listDatabaseTables: () => listDatabaseTables(db),
     exportDatabaseCsv: (tables) => exportDatabaseCsv(db, tables),

@@ -165,3 +165,22 @@ tr.nested td { background: var(--row-alt) !important; font-size: 13px; }
 .table-scroll table:not(.summary) tbody tr:hover td.actions { background: var(--row-hover); }
 .table-scroll table tbody tr.selected td.actions { background: var(--row-selected); }
 .table-scroll tr.nested td.actions { background: var(--row-alt) !important; }
+
+/* ===== Completamento automatico (Nome / Descrizione) ===== */
+.autocomplete { position: relative; display: block; }
+.form-grid label .autocomplete, .form-grid label .autocomplete span { font-size: inherit; color: var(--text); }
+.autocomplete input, .autocomplete textarea { width: 100%; box-sizing: border-box; }
+.autocomplete-list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 4px 0; list-style: none;
+  background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  max-height: 260px; overflow-y: auto;
+}
+.autocomplete-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; cursor: pointer; }
+.autocomplete-list li small { font-size: 12px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.autocomplete-list li.active { background: var(--th-bg); }
+.suggest-note { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+
+/* ===== Grafici ETF ===== */
+.chart-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-bottom: 16px; }
+.chart-grid .card { margin: 0; }
+@media (max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } }

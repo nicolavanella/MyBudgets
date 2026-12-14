@@ -347,6 +347,45 @@ export const SQLITE_MIGRATIONS: Migration[] = [
       'DROP TABLE IF EXISTS `etf_prices`',
     ],
   },
+  {
+    version: 6,
+    name: 'conti predefiniti (entrate/spese) e sezione Crypto',
+    statements: [
+      // Conto predefinito per i nuovi inserimenti: uno per tipo e per utente (indici parziali univoci).
+      'ALTER TABLE `account` ADD COLUMN `isDefaultIncome` INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE `account` ADD COLUMN `isDefaultExpense` INTEGER NOT NULL DEFAULT 0',
+      'CREATE UNIQUE INDEX `idx_account_default_income` ON `account`(`userID`) WHERE `isDefaultIncome` = 1',
+      'CREATE UNIQUE INDEX `idx_account_default_expense` ON `account`(`userID`) WHERE `isDefaultExpense` = 1',
+      // Operazioni crypto (per utente). Nomi in inglese; importi in euro.
+      `CREATE TABLE \`crypto\` (
+        \`id\` INTEGER PRIMARY KEY AUTOINCREMENT,
+        \`userID\` INTEGER NOT NULL REFERENCES \`user\`(\`id\`) ON DELETE CASCADE,
+        \`date\` TEXT NOT NULL,
+        \`operation\` TEXT NOT NULL CHECK (\`operation\` IN ('BUY','SELL')),
+        \`platform\` TEXT NOT NULL DEFAULT '',
+        \`name\` TEXT NOT NULL,
+        \`symbol\` TEXT NOT NULL,
+        \`price\` REAL NOT NULL,
+        \`quantity\` REAL NOT NULL,
+        \`subtotal\` REAL NOT NULL,
+        \`fee\` REAL NOT NULL DEFAULT 0,
+        \`total\` REAL NOT NULL,
+        \`tags\` TEXT
+      )`,
+      'CREATE INDEX `idx_crypto_user_date` ON `crypto`(`userID`, `date`)',
+      'CREATE INDEX `idx_crypto_symbol` ON `crypto`(`symbol`)',
+      // Prezzi comuni a tutti gli utenti, uno per simbolo (es. BTC); `ticker` è il codice Yahoo (es. BTC-EUR).
+      `CREATE TABLE \`crypto_price\` (
+        \`symbol\` TEXT PRIMARY KEY,
+        \`price\` REAL,
+        \`price_date\` TEXT,
+        \`currency\` TEXT,
+        \`ticker\` TEXT,
+        \`exchange\` TEXT,
+        \`updated_at\` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+    ],
+  },
 ];
 
 export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';
@@ -387,7 +426,7 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'currency', columns: cols('code name symbol exchangeRateToBase:r exchangeRateDate:t createdAt:t modifiedAt:t') },
   { table: 'categorygroup', columns: cols('id:i name description icon color type? createdAt:t modifiedAt:t') },
   { table: 'category', columns: cols('id:i groupID:i name description icon priority:i keywords createdAt:t modifiedAt:t') },
-  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t') },
+  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t isDefaultIncome:i? isDefaultExpense:i?') },
   { table: 'payers', columns: cols('id:i userID:i name type email phone vatNumber address createdAt:t modifiedAt:t') },
   { table: 'accounttransfer', columns: cols('id:i userID:i fromAccountID:i toAccountID:i amount:r currency date:d description createdAt:t modifiedAt:t') },
   { table: 'expense', columns: cols('id:i userID:i categoryID:i accountID:i name description date:d amount:r currency createdAt:t modifiedAt:t tags isTaxDeductible:i') },
@@ -399,6 +438,8 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'transactionentry', columns: cols('id:i transactionID:i accountID:i amount:r entryType createdAt:t') },
   { table: 'etf', columns: cols('id:i userID:i? data_operazione:d operazione broker titolo isin prezzo:r quantita:r sub_totale:r cambio:r commissione:r totale:r tags') },
   { table: 'etf_price', columns: cols('isin price:r price_date:d currency symbol exchange updated_at:t') },
+  { table: 'crypto', columns: cols('id:i userID:i date:d operation platform name symbol price:r quantity:r subtotal:r fee:r total:r tags') },
+  { table: 'crypto_price', columns: cols('symbol price:r price_date:d currency ticker exchange updated_at:t') },
 ];
 
 export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
@@ -409,7 +450,7 @@ export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
  * sostituire anche queste farebbe perdere dati non richiesti: l'importazione lo impedisce.
  */
 export const CASCADE_DEPENDENTS: Record<string, string[]> = {
-  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry', 'etf'],
+  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry', 'etf', 'crypto'],
   categorygroup: ['category'],
   transaction: ['transactionentry'],
 };

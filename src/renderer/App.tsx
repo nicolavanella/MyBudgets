@@ -6,6 +6,7 @@ import { api, AUTH_REQUIRED_EVENT } from './lib/api';
 import { useAsync } from './lib/useAsync';
 import { AccountsPage } from './pages/AccountsPage';
 import { AuthPage } from './pages/AuthPage';
+import { CryptoPage } from './pages/CryptoPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EtfPage } from './pages/EtfPage';
 import { MovementsPage } from './pages/MovementsPage';
@@ -15,20 +16,20 @@ import { RegistryPage } from './pages/RegistryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WealthPage } from './pages/WealthPage';
 
-/** Menu di navigazione: «Investimenti» ha un sottomenu con la pagina ETF. */
+/** Menu di navigazione: «Investimenti» ha un sottomenu con le pagine ETF e Crypto. */
 const NAV: NavItem[] = [
   { id: 'home', label: 'Home' },
   { id: 'income', label: 'Entrate' },
   { id: 'expense', label: 'Spese' },
   { id: 'saving', label: 'Risparmi' },
-  { id: 'investment', label: 'Investimenti', children: [{ id: 'investment', label: 'Investimenti' }, { id: 'etf', label: 'ETF' }] },
+  { id: 'investment', label: 'Investimenti', children: [{ id: 'investment', label: 'Investimenti' }, { id: 'etf', label: 'ETF' }, { id: 'crypto', label: 'Crypto' }] },
   { id: 'accounts', label: 'Conti' },
   { id: 'recap', label: 'Recap' },
   { id: 'wealth', label: 'Patrimonio' },
   { id: 'registry', label: 'Anagrafiche' },
   { id: 'settings', label: 'Impostazioni' },
 ];
-type PageId = 'home' | 'income' | 'expense' | 'saving' | 'investment' | 'etf' | 'accounts' | 'recap' | 'wealth' | 'registry' | 'settings';
+type PageId = 'home' | 'income' | 'expense' | 'saving' | 'investment' | 'etf' | 'crypto' | 'accounts' | 'recap' | 'wealth' | 'registry' | 'settings';
 
 /**
  * Radice dell'app: finché non si è connessi mostra la pagina di accesso/registrazione;
@@ -89,6 +90,7 @@ function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: b
           {page === 'saving' && <MovementsPage kind="saving" lookups={l} />}
           {page === 'investment' && <MovementsPage kind="investment" lookups={l} />}
           {page === 'etf' && <EtfPage />}
+          {page === 'crypto' && <CryptoPage />}
           {page === 'accounts' && <AccountsPage lookups={l} onLookupsChanged={lookups.reload} />}
           {page === 'recap' && <RecapPage lookups={l} />}
           {page === 'wealth' && <WealthPage />}

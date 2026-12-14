@@ -43,7 +43,7 @@ export function defaultPeriod(filter: Period['filter'] = 'month', now: Date = ne
   return { filter, month: now.getMonth() + 1, year: now.getFullYear() };
 }
 
-/** Anni selezionabili: da 10 anni fa a un anno nel futuro. */
+/** Anni selezionabili: da 15 anni fa a un anno nel futuro. */
 export function yearOptions(now: Date = new Date()): number[] {
   const y = now.getFullYear();
   const out: number[] = [];
@@ -95,4 +95,18 @@ export function formatPrice(value: unknown): string {
   const n = Number(value);
   if (value === null || value === undefined || value === '' || !Number.isFinite(n)) return '';
   return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: 'always' }).format(n);
+}
+
+/** Quantità di una crypto: fino a 8 decimali (1 satoshi = 0,00000001 BTC). */
+export function formatCryptoQuantity(value: unknown): string {
+  const n = Number(value);
+  if (value === null || value === undefined || !Number.isFinite(n)) return '';
+  return new Intl.NumberFormat('it-IT', { maximumFractionDigits: 8, useGrouping: 'always' }).format(n);
+}
+
+/** Prezzo unitario di una crypto in euro: 2 decimali, fino a 8 se servono (monete dal valore molto basso). */
+export function formatCryptoPrice(value: unknown): string {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n)) return '';
+  return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 8, useGrouping: 'always' }).format(n);
 }

@@ -5,7 +5,7 @@ import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
 import { createFixture } from './helpers';
 
 const EXPECTED_TABLES = [
-  'account', 'accounttransfer', 'category', 'categorygroup', 'currency', 'etf', 'etf_price',
+  'account', 'accounttransfer', 'category', 'categorygroup', 'crypto', 'crypto_price', 'currency', 'etf', 'etf_price',
   'expense', 'income', 'investment', 'payers', 'saving', 'transaction', 'transactionentry', 'user', 'wealth',
 ];
 

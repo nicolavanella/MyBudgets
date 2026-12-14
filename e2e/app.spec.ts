@@ -28,11 +28,13 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
  *  VWCE.MI → prezzo 130,5 di ieri; OLD.MI → 50,25 di 20 giorni fa (quotazione «vecchia»);
  *  SEMI.PA → 33,1; BAD.MI → errore HTTP 500; qualsiasi altro ticker → 404.
  */
-const YAHOO_QUOTES: Record<string, { status?: number; price?: number; date?: string }> = {
+const YAHOO_QUOTES: Record<string, { status?: number; price?: number; date?: string; currency?: string }> = {
   'VWCE.MI': { price: 130.5, date: daysAgo(1) },
   'OLD.MI': { price: 50.25, date: daysAgo(20) },
   'SEMI.PA': { price: 33.1, date: daysAgo(2) },
   'BAD.MI': { status: 500 },
+  'BTC-EUR': { price: 41000.25, date: daysAgo(1) }, // Crypto: ticker in euro
+  'DOGE-USD': { price: 0.12, date: daysAgo(1), currency: 'USD' }, // quota in dollari: rifiutato
 };
 function startFakeYahoo(): Promise<string> {
   yahoo = createServer((req, res) => {
@@ -42,7 +44,7 @@ function startFakeYahoo(): Promise<string> {
     if (q.status) { res.writeHead(q.status).end('{}'); return; }
     const ts = Date.parse(`${q.date}T12:00:00Z`) / 1000;
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-      chart: { error: null, result: [{ meta: { regularMarketPrice: q.price, currency: 'EUR', fullExchangeName: 'Borsa finta', gmtoffset: 0 }, timestamp: [ts], indicators: { quote: [{ close: [q.price] }] } }] },
+      chart: { error: null, result: [{ meta: { regularMarketPrice: q.price, currency: q.currency ?? 'EUR', fullExchangeName: 'Borsa finta', gmtoffset: 0 }, timestamp: [ts], indicators: { quote: [{ close: [q.price] }] } }] },
     }));
   });
   return new Promise((resolve) => yahoo.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(yahoo.address() as AddressInfo).port}`)));
@@ -70,7 +72,7 @@ test.afterAll(async () => {
 
 /** «Investimenti» ed «ETF» stanno nel sottomenu di «Investimenti ▾»: lo si apre e si sceglie la voce. */
 const navTo = async (target: Page, label: string) => {
-  if (label === 'Investimenti' || label === 'ETF') {
+  if (label === 'Investimenti' || label === 'ETF' || label === 'Crypto') {
     await target.getByTestId('nav-group-investment').click();
     await target.getByRole('menuitem', { name: label, exact: true }).click();
   } else {
@@ -532,15 +534,15 @@ test.describe('database in CSV (F18)', () => {
   test('esportazione: di default tutte le tabelle; si può scegliere un sottoinsieme', async () => {
     await nav('Impostazioni');
     const boxes = page.locator('[data-testid^="export-table-"]');
-    await expect(boxes).toHaveCount(16);
-    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(16);
+    await expect(boxes).toHaveCount(18);
+    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(18);
 
     const dirAll = join(tmpDir, 'export-all');
     mkdirSync(dirAll);
     await stubOpenDialog(app, [dirAll]);
     await page.getByTestId('db-export-run').click();
-    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 16 tabelle');
-    expect(readdirSync(dirAll)).toHaveLength(16);
+    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 18 tabelle');
+    expect(readdirSync(dirAll)).toHaveLength(18);
 
     await page.getByRole('button', { name: 'Deseleziona tutte' }).click();
     await expect(page.getByTestId('db-export-run')).toBeDisabled();
@@ -752,6 +754,9 @@ test.describe('ordine per id (F26)', () => {
     await call('createEntity', 'expense', { date: today, name: 'Piccola zzid', categoryID: first.id, accountID: l.accounts[0].id, amount: 1, currency: 'EUR' });
     await call('createEntity', 'expense', { date: today, name: 'Enorme zzid', categoryID: last.id, accountID: l.accounts[0].id, amount: 99999, currency: 'EUR' });
     await reopen('Spese');
+    // si attende che il riepilogo sia caricato (le due categorie di prova compaiono) prima di leggere l'ordine
+    await expect(page.getByTestId('summary-category')).toContainText(first.name);
+    await expect(page.getByTestId('summary-category')).toContainText(last.name);
     const names = await page.getByTestId('summary-category').locator('tbody tr td:first-child').allInnerTexts();
     const idOf = new Map(l.categories.map((c) => [c.name, c.id]));
     expect(names.length).toBeGreaterThanOrEqual(2);
@@ -765,6 +770,9 @@ test.describe('ordine per id (F26)', () => {
   test('Anagrafiche e menu delle categorie nei form sono in ordine di id', async () => {
     const l = await lookups();
     await reopen('Anagrafiche');
+    // si attende il caricamento di entrambe le tabelle prima di confrontare l'ordine
+    await expect(page.getByTestId('manager-category').locator('tbody tr')).toHaveCount(l.categories.length);
+    await expect(page.getByTestId('manager-categorygroup').locator('tbody tr')).toHaveCount(l.categoryGroups.length);
     const rowNames = await page.getByTestId('manager-category').locator('tbody tr td:nth-child(2)').allInnerTexts();
     expect(rowNames).toEqual(l.categories.map((c) => c.name));
     const groupNames = await page.getByTestId('manager-categorygroup').locator('tbody tr td:first-child').allInnerTexts();
@@ -879,12 +887,12 @@ test.describe('sezione ETF (F29)', () => {
   const opIds = async () => (await call<{ operations: { id: number; operazione: string; broker: string; quantita: number }[] }>('getEtfOverview')).operations;
   type Ov = { recap: { count: number; quantity: number; invested: number; value: number } };
 
-  test('sottomenu: «Investimenti ▾» apre un menu con Investimenti ed ETF (clic, tastiera, Esc, clic fuori)', async () => {
+  test('sottomenu: «Investimenti ▾» apre un menu con Investimenti, ETF e Crypto (clic, tastiera, Esc, clic fuori)', async () => {
     const group = page.getByTestId('nav-group-investment');
     const menu = page.getByRole('menu');
     await group.click();
     await expect(menu).toBeVisible();
-    await expect(page.getByRole('menuitem')).toHaveText(['Investimenti', 'ETF']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Investimenti', 'ETF', 'Crypto']);
     await expect(group).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
@@ -1181,6 +1189,252 @@ test.describe('sezione ETF (F29)', () => {
     expect(desc).toEqual([...desc].sort((a, b) => b - a));
     await expect(page.getByTestId('etf-positions').locator('.table-scroll')).toBeVisible();
     await expect(page.getByTestId('etf-operations').locator('.table-scroll')).toBeVisible();
+  });
+});
+
+test.describe('novità 0.8.0: conti predefiniti, completamento, grafici ETF e Crypto (F31-F34)', () => {
+  test.describe.configure({ mode: 'serial' });
+  type Lk = { accounts: { id: number; name: string }[]; categories: { id: number; name: string; groupType: string }[] };
+  let spesaAccount = 0;
+  let entrataAccount = 0;
+  let catA = 0;
+  let catB = 0;
+  let catIncome = 0;
+
+  test('conti predefiniti: Spese ed Entrate preselezionano due conti diversi; nei Conti si vede la spunta', async () => {
+    const mk = (name: string, flags: Record<string, boolean>) =>
+      call<{ id: number }>('createEntity', 'account', { name, currency: 'EUR', start_amount: 0, ...flags });
+    spesaAccount = (await mk('Conto Spese 080', { isDefaultExpense: true })).id;
+    entrataAccount = (await mk('Conto Entrate 080', { isDefaultIncome: true })).id;
+
+    await nav('Conti');
+    await expect(page.getByTestId('manager-account').getByRole('row', { name: /Conto Spese 080/ })).toContainText('✓');
+    await expect(page.getByTestId('manager-account').getByRole('row', { name: /Conto Entrate 080/ })).toContainText('✓');
+
+    await nav('Spese');
+    await page.getByTestId('new-expense').click();
+    await expect(page.getByTestId('entity-form').getByLabel('Conto')).toHaveValue(String(spesaAccount));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    await nav('Entrate');
+    await page.getByTestId('new-income').click();
+    await expect(page.getByTestId('entity-form').getByLabel('Conto')).toHaveValue(String(entrataAccount));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    // impostare un nuovo predefinito per le spese toglie il flag al precedente
+    const second = (await mk('Altro conto spese 080', { isDefaultExpense: true })).id;
+    const rows = await call<{ id: number; isDefaultExpense: number; isDefaultIncome: number }[]>('listEntities', 'account');
+    expect(rows.filter((r) => r.isDefaultExpense === 1).map((r) => r.id)).toEqual([second]);
+    expect(rows.filter((r) => r.isDefaultIncome === 1).map((r) => r.id)).toEqual([entrataAccount]);
+    await call('deleteEntity', 'account', second);
+    await call('updateEntity', 'account', spesaAccount, { isDefaultExpense: true });
+  });
+
+  test('Nuova spesa: Nome e Descrizione si completano dalle voci già presenti e la Categoria viene suggerita', async () => {
+    const l = await call<Lk>('getLookups');
+    const expenseCats = l.categories.filter((c) => c.groupType === 'EXPENSE' || c.groupType === 'ANY');
+    [catA, catB] = [expenseCats[0].id, expenseCats[1].id];
+    catIncome = l.categories.find((c) => c.groupType === 'INCOME')!.id;
+    const exp = (name: string, description: string, categoryID: number, date: string) =>
+      call('createEntity', 'expense', { date, name, description, categoryID, accountID: spesaAccount, amount: 2, currency: 'EUR' });
+    await exp('Espresso unico', 'Colazione fuori', catA, '2026-01-05');
+    await exp('Espresso unico', 'Colazione fuori', catA, '2026-01-06');
+    await exp('Espresso unico', 'Pausa pranzo', catB, '2026-01-07');
+
+    await nav('Spese');
+    await page.getByTestId('new-expense').click();
+    const form = page.getByTestId('entity-form');
+    await form.getByTestId('field-name').fill('espresso');
+    const options = form.getByTestId('field-name-option');
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText('Espresso unico');
+    await options.first().click();
+    await expect(form.getByTestId('field-name')).toHaveValue('Espresso unico');
+    await expect(form.getByTestId('field-description')).toHaveValue('Pausa pranzo'); // dell'ultima voce con quel nome
+    await expect(form.getByLabel('Categoria')).toHaveValue(String(catA)); // la più usata
+    await expect(form.getByTestId('suggest-note')).toBeVisible();
+    await expect(form.getByTestId('field-name-list')).toHaveCount(0); // menu chiuso dopo la scelta
+
+    // la categoria scelta a mano non viene sovrascritta
+    await form.getByTestId('field-name').fill('');
+    await form.getByLabel('Categoria').selectOption(String(catB));
+    await form.getByTestId('field-name').fill('Espresso unico');
+    await expect(form.getByLabel('Categoria')).toHaveValue(String(catB));
+
+    // descrizione: completamento dalle descrizioni già usate
+    await form.getByTestId('field-description').fill('colazione fu');
+    await expect(form.getByTestId('field-description-option')).toHaveText(['Colazione fuori' + 'Espresso unico']);
+    await form.getByTestId('field-description').press('ArrowDown');
+    await form.getByTestId('field-description').press('Enter'); // sceglie la voce evidenziata, non invia il form
+    await expect(form.getByTestId('field-description')).toHaveValue('Colazione fuori');
+    await expect(form).toBeVisible();
+
+    // un nome nuovo non propone nulla e non tocca i campi
+    await form.getByTestId('field-name').fill('Zzz nuovo');
+    await expect(form.getByTestId('field-name-list')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Annulla' }).click();
+  });
+
+  test('Nuova spesa: Esc chiude solo il menu; in modifica non si propongono categoria e descrizione', async () => {
+    await nav('Spese');
+    await page.getByTestId('new-expense').click();
+    const form = page.getByTestId('entity-form');
+    await form.getByTestId('field-name').fill('espre');
+    await expect(form.getByTestId('field-name-list')).toBeVisible();
+    await form.getByTestId('field-name').press('Escape');
+    await expect(form.getByTestId('field-name-list')).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    // in modifica il completamento resta, ma i campi esistenti non vengono cambiati scegliendo un nome
+    await call('createEntity', 'expense', { date: today, name: 'Voce da modificare', categoryID: catB, accountID: spesaAccount, amount: 3, currency: 'EUR' });
+    await nav('Home');
+    await nav('Spese');
+    await page.getByTestId('manager-expense').getByTitle('Modifica', { exact: true }).first().click();
+    const edit = page.getByTestId('entity-form');
+    const before = await edit.getByLabel('Categoria').inputValue();
+    await edit.getByTestId('field-name').fill('Espresso unico');
+    await expect(edit.getByLabel('Categoria')).toHaveValue(before);
+    await expect(edit.getByTestId('suggest-note')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Annulla' }).click();
+  });
+
+  test('Nuova entrata: completamento e categoria suggerita come nelle spese, con un conto predefinito diverso', async () => {
+    await call('createEntity', 'income', { date: '2026-01-10', name: 'Bonus unico 080', description: 'Mensilità', categoryID: catIncome, accountID: entrataAccount, amount: 1000, currency: 'EUR' });
+    await nav('Entrate');
+    await page.getByTestId('new-income').click();
+    const form = page.getByTestId('entity-form');
+    await expect(form.getByLabel('Conto')).toHaveValue(String(entrataAccount));
+    await form.getByTestId('field-name').fill('bonus unico');
+    await form.getByTestId('field-name-option').first().click();
+    await expect(form.getByTestId('field-description')).toHaveValue('Mensilità');
+    await expect(form.getByLabel('Categoria')).toHaveValue(String(catIncome));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+  });
+
+  test('ETF: grafico a barre (investito e valore) e torta per tag; vuoti se non ci sono posizioni', async () => {
+    const op = (titolo: string, isin: string, tags: string, prezzo: number) =>
+      call('createEtfOperation', { data_operazione: '2026-02-01', operazione: 'ACQUISTO', broker: 'GRAFICI', titolo, isin, prezzo, quantita: 10, commissione: 0, tags });
+    await op('Fondo Grafici A', 'IE00B3RBWM25', 'Azioni, Globale', 100);
+    await op('Fondo Grafici B', 'IE00B1FZS350', 'Obbligazioni', 50);
+
+    await nav('ETF');
+    const bars = page.getByTestId('etf-chart-bars');
+    const pie = page.getByTestId('etf-chart-tags');
+    await expect(bars.locator('canvas')).toBeVisible();
+    await expect(pie.locator('canvas')).toBeVisible();
+    const barColors = JSON.parse((await bars.getAttribute('data-colors')) ?? '[]') as string[];
+    expect(barColors).toEqual(['#94a3b8', '#10b981']); // investito, valore attuale
+    const pieColors = JSON.parse((await pie.getAttribute('data-colors')) ?? '[]') as string[];
+    expect(pieColors.length).toBeGreaterThanOrEqual(3); // almeno Azioni, Globale, Obbligazioni
+
+    // i grafici seguono la ricerca: solo il fondo con tag Obbligazioni → una barra, una fetta
+    await page.getByTestId('search-input').fill('Obbligazioni');
+    await expect(page.getByTestId('etf-position-row')).toHaveCount(1);
+    await expect.poll(async () => JSON.parse((await pie.getAttribute('data-colors')) ?? '[]').length).toBe(1);
+
+    await page.getByTestId('search-input').fill('zzz-nessun-risultato');
+    await expect(page.getByTestId('etf-chart-bars-empty')).toBeVisible();
+    await expect(page.getByTestId('etf-chart-tags-empty')).toBeVisible();
+    await page.getByTestId('search-input').fill('');
+  });
+
+  test('Crypto: pagina vuota, nuova operazione con anteprima, validazione e posizione', async () => {
+    await nav('Crypto');
+    await expect(page.getByRole('heading', { name: 'Crypto', level: 2 })).toBeVisible();
+    await expect(page.getByTestId('crypto-recap-count')).toHaveText('0');
+    await expect(page.getByTestId('crypto-positions-empty')).toBeVisible();
+    await expect(page.getByTestId('period-filter').getByLabel('Filtro')).toHaveValue('all');
+    for (const id of ['crypto-new', 'crypto-update-prices', 'crypto-export']) await expect(page.getByTestId(id)).toBeVisible();
+
+    await page.getByTestId('crypto-new').click();
+    const form = page.getByTestId('crypto-form');
+    await page.getByTestId('crypto-save').click(); // campi obbligatori vuoti
+    await expect(page.getByTestId('crypto-form-error')).toContainText('obbligatorio');
+    await page.getByTestId('crypto-symbol').fill('btc');
+    await expect(page.getByTestId('crypto-symbol')).toHaveValue('BTC');
+    await page.getByTestId('crypto-name').fill('Bitcoin');
+    await page.getByTestId('crypto-platform').fill('Binance');
+    await page.getByTestId('crypto-price').fill('40000');
+    await page.getByTestId('crypto-qty').fill('0.5');
+    await page.getByTestId('crypto-fee').fill('10');
+    await expect(page.getByTestId('crypto-subtotal')).toContainText('20.000,00');
+    await expect(page.getByTestId('crypto-total')).toContainText('20.010,00');
+    await page.getByTestId('crypto-type').selectOption('SELL');
+    await expect(page.getByTestId('crypto-total')).toContainText('19.990,00');
+    await page.getByTestId('crypto-type').selectOption('BUY');
+    await page.getByTestId('crypto-save').click();
+    await expect(form).toHaveCount(0);
+
+    const row = page.locator('[data-testid="crypto-position-row"][data-symbol="BTC"]');
+    await expect(row.getByTestId('crypto-position-quantity')).toHaveText('0,5');
+    await expect(row.getByTestId('crypto-position-invested')).toContainText('20.010,00');
+    await expect(row.getByTestId('crypto-position-price')).toContainText('prezzo medio');
+    await expect(page.getByTestId('crypto-recap-count')).toHaveText('1');
+    await expect(page.getByTestId('crypto-recap-invested')).toContainText('20.010,00');
+    await expect(page.getByTestId('crypto-operation-row')).toHaveCount(1);
+
+    // un simbolo già usato propone nome e piattaforma
+    await page.getByTestId('crypto-new').click();
+    await page.getByTestId('crypto-symbol').fill('BTC');
+    await expect(page.getByTestId('crypto-name')).toHaveValue('Bitcoin');
+    await expect(page.getByTestId('crypto-platform')).toHaveValue('Binance');
+    await page.getByRole('button', { name: 'Annulla' }).click();
+  });
+
+  test('Crypto: Aggiorna prezzi (ticker in euro proposto, ticker in dollari rifiutato) e valore della posizione', async () => {
+    await call('createCryptoOperation', { date: '2026-02-01', operation: 'BUY', platform: 'Kraken', name: 'Dogecoin', symbol: 'DOGE', price: 0.1, quantity: 1000, fee: 0 });
+    await nav('Home');
+    await nav('Crypto');
+    await page.getByTestId('crypto-update-prices').click();
+    const dlg = page.getByTestId('prices-dialog');
+    await expect(dlg.getByTestId('prices-row-BTC')).toBeVisible();
+    await expect(dlg.getByTestId('prices-symbol-BTC')).toHaveValue('BTC-EUR');
+    await expect(dlg.getByTestId('prices-status-BTC')).toContainText('OK');
+    await expect(dlg.getByTestId('prices-price-BTC')).toHaveValue('41000.25');
+    await expect(dlg.getByTestId('prices-select-BTC')).toBeChecked();
+    // DOGE-EUR non esiste nel servizio finto: errore; DOGE-USD quota in dollari: rifiutato
+    await expect(dlg.getByTestId('prices-select-DOGE')).not.toBeChecked();
+    await dlg.getByTestId('prices-symbol-DOGE').fill('DOGE-USD');
+    await dlg.getByTestId('prices-retry').click();
+    await expect(dlg.getByTestId('prices-status-DOGE')).toContainText('USD');
+    await expect(dlg.getByTestId('prices-select-DOGE')).not.toBeChecked();
+
+    await dlg.getByTestId('prices-save').click();
+    await expect(dlg).toHaveCount(0);
+    await expect(page.getByTestId('crypto-info')).toContainText('Prezzi aggiornati: 1 crypto');
+    const btc = page.locator('[data-testid="crypto-position-row"][data-symbol="BTC"]');
+    await expect(btc.getByTestId('crypto-position-price')).toContainText('41.000,25');
+    await expect(btc.getByTestId('crypto-position-price')).not.toContainText('prezzo medio');
+    await expect(btc.getByTestId('crypto-position-value')).toContainText('20.500,13'); // 0,5 × 41.000,25
+    await expect(btc.getByTestId('crypto-position-pl')).toHaveClass(/positive/);
+    await expect(btc.getByTestId('crypto-position-pl')).toContainText('490,13');
+    const doge = page.locator('[data-testid="crypto-position-row"][data-symbol="DOGE"]');
+    await expect(doge.getByTestId('crypto-position-price')).toContainText('prezzo medio');
+  });
+
+  test('Crypto: una vendita chiude la posizione; vista Raggruppate, ricerca ed eliminazione', async () => {
+    await call('createCryptoOperation', { date: '2026-03-01', operation: 'SELL', platform: 'Binance', name: 'Bitcoin', symbol: 'BTC', price: 42000, quantity: 0.5, fee: 5 });
+    await nav('Home');
+    await nav('Crypto');
+    await expect(page.locator('[data-testid="crypto-position-row"][data-symbol="BTC"]')).toHaveCount(0); // chiusa
+    await expect(page.locator('[data-testid="crypto-position-row"][data-symbol="DOGE"]')).toHaveCount(1);
+
+    await page.getByTestId('crypto-view-groups').click();
+    const group = page.locator('[data-testid="crypto-group-row"][data-symbol="BTC"]');
+    await expect(group).toHaveCount(1);
+    await group.click();
+    await expect(page.getByTestId('crypto-nested-row')).toHaveCount(2);
+
+    await page.getByTestId('search-input').fill('kraken');
+    await expect(page.getByTestId('crypto-search-count')).toContainText('1 operazione trovata');
+    await expect(page.getByTestId('crypto-group-row')).toHaveCount(1);
+    await page.getByTestId('search-input').fill('');
+
+    await page.getByTestId('crypto-view-operations').click();
+    const before = await page.getByTestId('crypto-operation-row').count();
+    await page.getByTestId('crypto-operation-row').first().getByTitle('Elimina').click(); // la conferma è accettata dal gestore dei dialog
+    await expect(page.getByTestId('crypto-operation-row')).toHaveCount(before - 1);
   });
 });
 

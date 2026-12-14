@@ -15,7 +15,7 @@ interface Props {
 }
 
 /**
- * Menu di navigazione con sottomenu (es. «Investimenti ▾» → Investimenti, ETF).
+ * Menu di navigazione con sottomenu (es. «Investimenti ▾» → Investimenti, ETF, Crypto).
  * Il sottomenu si apre con clic o tastiera (Invio, Spazio, freccia giù), si chiude con Esc o cliccando
  * fuori, e le frecce su/giù si spostano tra le voci.
  */

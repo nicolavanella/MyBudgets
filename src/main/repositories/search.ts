@@ -1,5 +1,6 @@
 import type { EntityKey } from '../../shared/entities';
 import type { Lookups, Row } from '../../shared/types';
+import { normalizeText } from '../../shared/text';
 
 /**
  * Ricerca testuale nelle pagine Spese, Entrate, Risparmi e Investimenti.
@@ -13,14 +14,7 @@ import type { Lookups, Row } from '../../shared/types';
  * cosa che il LIKE di SQLite non fa.
  */
 
-export function normalizeText(value: unknown): string {
-  return String(value ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ') // spazi multipli (anche a-capo) = uno solo
-    .trim();
-}
+export { normalizeText };
 
 /** Parole da cercare (vuoto = nessun filtro). Lunghezza massima 200 caratteri. */
 export function parseSearchTerms(search: unknown): string[] {
@@ -58,6 +52,17 @@ export function etfRowMatches(
 ): boolean {
   if (terms.length === 0) return true;
   const haystacks = [op.titolo, op.isin, op.broker, op.tags, op.operazione, ...dateForms(op.data_operazione)].map(normalizeText);
+  return terms.every((term) => haystacks.some((h) => h.includes(term)));
+}
+
+/** Ricerca nelle operazioni crypto: nome, simbolo, piattaforma, tag, tipo di operazione (acquisto/vendita) e data. */
+export function cryptoRowMatches(
+  op: { name?: unknown; symbol?: unknown; platform?: unknown; tags?: unknown; operation?: unknown; date?: unknown },
+  terms: string[],
+): boolean {
+  if (terms.length === 0) return true;
+  const kind = op.operation === 'SELL' ? 'vendita sell' : op.operation === 'BUY' ? 'acquisto buy' : op.operation;
+  const haystacks = [op.name, op.symbol, op.platform, op.tags, kind, ...dateForms(op.date)].map(normalizeText);
   return terms.every((term) => haystacks.some((h) => h.includes(term)));
 }
 

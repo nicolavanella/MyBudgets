@@ -47,6 +47,25 @@ function crossFieldRules(meta: EntityMeta, data: Row): void {
   }
 }
 
+/** Colonne «conto predefinito» dei conti: per ciascuna esiste al massimo un conto per utente. */
+const DEFAULT_FLAGS = ['isDefaultIncome', 'isDefaultExpense'] as const;
+
+/** True se si sta salvando un conto con almeno un flag «predefinito» attivo. */
+function clearsDefaults(key: EntityKey, clean: Row): boolean {
+  return key === 'account' && DEFAULT_FLAGS.some((flag) => clean[flag] === 1);
+}
+
+/** Toglie il flag «predefinito» a tutti gli altri conti dell'utente, per i flag che il conto salvato attiva. */
+async function clearOtherDefaults(tx: Database, userId: number, clean: Row, exceptId?: number): Promise<void> {
+  for (const flag of DEFAULT_FLAGS) {
+    if (clean[flag] !== 1) continue;
+    await tx.execute(
+      `UPDATE \`account\` SET \`${flag}\` = 0 WHERE \`userID\` = ? AND \`${flag}\` = 1 AND \`id\` <> ?`,
+      [userId, exceptId ?? -1],
+    );
+  }
+}
+
 /**
  * Repository generico CRUD guidato dai metadati (`ENTITIES`).
  *
@@ -89,6 +108,18 @@ export class CrudRepository {
   async create(key: EntityKey, userId: number, data: Row): Promise<Row> {
     const meta = ENTITIES[key];
     const clean = await this.validate(meta, userId, data, 'create');
+    if (clearsDefaults(key, clean)) {
+      // Il conto predefinito è uno solo per tipo: si toglie agli altri e si inserisce, tutto in una transazione.
+      return this.db.transaction(async (tx) => {
+        await clearOtherDefaults(tx, userId, clean);
+        return new CrudRepository(tx).insertClean(key, userId, clean);
+      });
+    }
+    return this.insertClean(key, userId, clean);
+  }
+
+  private async insertClean(key: EntityKey, userId: number, clean: Row): Promise<Row> {
+    const meta = ENTITIES[key];
     const columns = Object.keys(clean);
     const values: SqlValue[] = columns.map((c) => clean[c] as SqlValue);
     if (meta.userScoped) {
@@ -115,6 +146,18 @@ export class CrudRepository {
 
     const columns = Object.keys(clean);
     if (columns.length === 0) return existing;
+    if (clearsDefaults(key, clean)) {
+      return this.db.transaction(async (tx) => {
+        await clearOtherDefaults(tx, userId, clean, id);
+        return new CrudRepository(tx).writeUpdate(key, userId, id, clean);
+      });
+    }
+    return this.writeUpdate(key, userId, id, clean);
+  }
+
+  private async writeUpdate(key: EntityKey, userId: number, id: number, clean: Row): Promise<Row> {
+    const meta = ENTITIES[key];
+    const columns = Object.keys(clean);
     // SQLite non ha ON UPDATE CURRENT_TIMESTAMP: aggiorniamo noi `modifiedAt`.
     const sets = columns.map((c) => `\`${c}\` = ?`);
     const params: SqlValue[] = columns.map((c) => clean[c] as SqlValue);

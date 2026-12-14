@@ -14,7 +14,7 @@ export interface Period {
 import type { CategoryType } from './categoryTypes';
 
 export interface Lookups {
-  accounts: { id: number; name: string; currency: string }[];
+  accounts: { id: number; name: string; currency: string; isDefaultIncome: number; isDefaultExpense: number }[];
   categories: { id: number; name: string; groupID: number; groupName: string; groupType: CategoryType; groupColor: string | null; priority: number }[];
   categoryGroups: { id: number; name: string; type: CategoryType; color: string | null }[];
   payers: { id: number; name: string }[];
@@ -347,6 +347,140 @@ export interface EtfPriceFetchRow {
 export interface EtfPriceSaveInput {
   isin: string;
   symbol?: string | null;
+  price?: number | string | null;
+  priceDate?: string | null;
+  currency?: string | null;
+  exchange?: string | null;
+}
+
+// ───────────── Suggerimenti di completamento (Spese / Entrate) ─────────────
+
+export interface NameSuggestion {
+  /** Nome come scritto nell'ultima voce con quel nome. */
+  name: string;
+  /** Descrizione dell'ultima voce con quel nome che ne ha una ('' se nessuna). */
+  description: string;
+  /** Categoria più usata con quel nome (a parità la più recente), se presente. */
+  categoryID: number | null;
+  /** Quante voci hanno quel nome. */
+  count: number;
+}
+
+export interface DescriptionSuggestion {
+  text: string;
+  /** Nome della voce più recente con questa descrizione. */
+  name: string;
+}
+
+export interface EntrySuggestions {
+  names: NameSuggestion[];
+  descriptions: DescriptionSuggestion[];
+}
+
+// ───────────── Crypto ─────────────
+
+export type CryptoOperationType = 'BUY' | 'SELL';
+
+export interface CryptoOperation {
+  id: number;
+  userID: number;
+  date: string;
+  operation: CryptoOperationType;
+  /** Exchange o wallet ('' se non indicato). */
+  platform: string;
+  name: string;
+  /** Simbolo della moneta (es. BTC): identifica la crypto, come l'ISIN per gli ETF. */
+  symbol: string;
+  price: number;
+  quantity: number;
+  subtotal: number;
+  fee: number;
+  total: number;
+  tags: string | null;
+}
+
+/** `current` = quotazione recente; `old` = più vecchia di 7 giorni; `estimated` = nessuna quotazione: si usa il prezzo medio di acquisto. */
+export type CryptoPriceStatus = 'current' | 'old' | 'estimated';
+
+/** Posizione di un gruppo simbolo + piattaforma + tag. */
+export interface CryptoPosition {
+  key: string;
+  symbol: string;
+  name: string;
+  platform: string;
+  tags: string;
+  /** Acquistate − vendute (fino a 8 decimali). */
+  quantity: number;
+  /** Totale degli acquisti − totale delle vendite. */
+  invested: number;
+  fees: number;
+  avgPrice: number;
+  price: number | null;
+  priceDate: string | null;
+  priceStatus: CryptoPriceStatus;
+  displayPrice: number | null;
+  ticker: string | null;
+  value: number | null;
+  pl: number | null;
+  plPct: number | null;
+  operations: number;
+}
+
+export interface CryptoRecap {
+  /** Crypto distinte con quantità positiva. */
+  count: number;
+  invested: number;
+  value: number;
+  pl: number;
+}
+
+export interface CryptoAsset {
+  symbol: string;
+  name: string;
+  platform: string;
+  ticker: string | null;
+}
+
+export interface CryptoOverview {
+  recap: CryptoRecap;
+  positions: CryptoPosition[];
+  groups: CryptoPosition[];
+  operations: CryptoOperation[];
+  /** Crypto note (da tutte le operazioni, senza filtri): per i suggerimenti del form. */
+  assets: CryptoAsset[];
+  platforms: string[];
+}
+
+export interface CryptoOperationInput {
+  date: string;
+  operation: string;
+  platform?: string;
+  name: string;
+  symbol: string;
+  price: number | string;
+  quantity: number | string;
+  fee?: number | string | null;
+  tags?: string | null;
+}
+
+/** Esito del recupero del prezzo di una crypto (anteprima: nulla è ancora salvato). */
+export interface CryptoPriceFetchRow {
+  symbol: string;
+  name: string;
+  ticker: string | null;
+  savedPrice: number | null;
+  savedDate: string | null;
+  price: number | null;
+  priceDate: string | null;
+  currency: string | null;
+  exchange: string | null;
+  ok: boolean;
+  message: string;
+}
+
+export interface CryptoPriceSaveInput {
+  symbol: string;
+  ticker?: string | null;
   price?: number | string | null;
   priceDate?: string | null;
   currency?: string | null;

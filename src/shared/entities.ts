@@ -86,8 +86,10 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       { name: 'bank', label: 'Banca', type: 'text', maxLength: 100 },
       { name: 'iban', label: 'IBAN', type: 'text', maxLength: 50 },
       { name: 'BIC_SWIFT', label: 'BIC/SWIFT', type: 'text', maxLength: 20 },
+      { name: 'isDefaultIncome', label: 'Predefinito per le nuove entrate', type: 'bool' },
+      { name: 'isDefaultExpense', label: 'Predefinito per le nuove spese', type: 'bool' },
     ],
-    listColumns: ['name', 'description', 'start_amount', 'bank', 'iban', 'BIC_SWIFT'],
+    listColumns: ['name', 'description', 'start_amount', 'bank', 'iban', 'BIC_SWIFT', 'isDefaultIncome', 'isDefaultExpense'],
   },
   accounttransfer: {
     key: 'accounttransfer',

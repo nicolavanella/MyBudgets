@@ -2,6 +2,43 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.8.0] — 2026-12-10
+
+### Aggiunto
+- **Completamento automatico in Nuova/Modifica spesa e entrata** (F31): Nome e Descrizione propongono le voci già usate; scrivendo o scegliendo un nome già noto, nei nuovi inserimenti si propongono la **categoria più usata** con quel nome e la descrizione dell'ultima voce (solo nei campi non scelti a mano e solo se la categoria è adatta al tipo).
+- **Conto predefinito** per le nuove entrate e per le nuove spese (F32), indipendenti: due caselle nel form del Conto, ✓ nell'elenco e nell'esportazione CSV; un solo conto per tipo e per utente.
+- **Grafici nella pagina ETF** (F33): barre con investito e valore attuale per ogni posizione; torta con la distribuzione del valore per tag (con più tag il valore si divide in parti uguali).
+- **Sezione Crypto** (F34), dopo ETF nel sottomenu Investimenti: tabelle Posizioni e Operazioni, nuova operazione, esportazione CSV e **Aggiorna prezzi** da Yahoo Finance (ticker `SIMBOLO-EUR`, solo quotazioni in euro). Nuove tabelle `crypto` e `crypto_price`.
+- Migrazione 6: colonne `account.isDefaultIncome`/`isDefaultExpense`, tabelle `crypto` e `crypto_price`. Il database in CSV passa da 16 a 18 tabelle.
+- Nuovi test: suggerimenti, conti predefiniti, migrazione, dati dei grafici, Crypto (calcoli, validazione, prezzi con Yahoo simulato, esportazione/importazione) ed end-to-end delle quattro funzioni.
+
+### Modificato
+- La finestra «Aggiorna prezzi» è ora un componente unico usato da ETF e Crypto (stessi comportamento e identificativi di test).
+- Quantità crypto fino a 8 decimali (gli ETF restano a 6).
+
+### Corretto
+- Il filtro **Anno** partiva da 15 anni fa invece dei 10 previsti da F26 (un test lo segnalava già).
+
+### Motivazioni
+- Velocizzare l'inserimento di spese ed entrate ripetitive, dare ai grafici ETF un colpo d'occhio su rendimento e composizione, e tracciare le crypto con gli stessi meccanismi già collaudati per gli ETF.
+
+### Impatto
+- Migrazione automatica all'avvio (versione 6): i dati esistenti non cambiano e i conti restano senza predefinito. Esportazioni/importazioni CSV e importazione da MySQL di versioni precedenti restano compatibili (i flag mancanti valgono 0). Le crypto non entrano nei totali di Dashboard e Recap.
+
+## [0.7.1] — 2026-12-07
+
+### Modificato
+- **Compilazione dell'interfaccia**: React e Chart.js sono ora in file separati (`vendor-react`, `vendor-chart`) invece di un unico file da 516 kB. Scompare l'avviso di Vite «Some chunks are larger than 500 kB after minification». Nessun cambiamento di comportamento.
+
+### Aggiunto
+- Test che controlla che la compilazione non produca l'avviso, che nessun file superi i 500 kB e che la pagina carichi i file con percorsi relativi (necessario per aprirla da disco in Electron). Verificato anche sull'app impacchettata.
+
+### Motivazioni
+- Eliminare il messaggio senza nasconderlo (non si è alzato il limite) e senza introdurre il caricamento a richiesta delle pagine, che per un'app locale aggiungerebbe solo stati di attesa.
+
+### Impatto
+- Nessuna migrazione e nessun cambiamento visibile. La cartella `dist/renderer/assets` contiene tre file JS invece di uno.
+
 ## [0.7.0] — 2026-12-01
 
 Sezione ETF (passo 1): replica dei meccanismi dell'app PHP, con le operazioni per utente.

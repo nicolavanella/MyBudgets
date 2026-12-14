@@ -31,6 +31,17 @@ Dal menu **Investimenti ▾ → ETF**: recap, posizioni aperte (per ISIN, broker
 - **Nuova operazione**: ISIN, strumento, broker, data, acquisto/vendita, prezzo, quantità, commissione, tag. Il totale di una vendita è il netto incassato (importo − commissione). Le vendite riducono quantità e investito.
 - **Aggiorna prezzi**: recupera le quotazioni da Yahoo Finance (servizio non ufficiale) e le mostra in anteprima: puoi correggere ticker, prezzo e data, riprovare e salvare. I ticker si salvano nel database; per alcuni ISIN c'è già un suggerimento. Il programma contatta internet solo quando clicchi il pulsante. I prezzi sono comuni a tutti gli utenti, le operazioni sono per utente.
 - Senza quotazione il valore usa il prezzo medio di acquisto («prezzo medio»); una quotazione di oltre 7 giorni è segnalata come «vecchia». Gli importi sono in euro.
+- **Grafici**: barre con investito e valore attuale per ogni posizione e torta con la distribuzione per tag (tag separati da virgola; con più tag il valore si divide in parti uguali). Seguono filtro Data e ricerca.
+
+## Crypto
+Dal menu **Investimenti ▾ → Crypto**: stessa struttura degli ETF (recap, posizioni, operazioni, filtro Data/ricerca, esportazione CSV).
+- **Nuova operazione**: data, acquisto/vendita, simbolo (es. BTC), nome, piattaforma (facoltativa), prezzo, quantità (fino a 8 decimali), commissione, tag.
+- **Aggiorna prezzi**: anteprima da Yahoo Finance con ticker del tipo `BTC-EUR` (solo quotazioni in euro), modificabile prima di salvare. Il programma contatta internet solo quando clicchi il pulsante.
+- Le crypto non entrano nei totali di Dashboard e Recap.
+
+## Spese ed Entrate: comodità di inserimento
+- **Completamento automatico**: scrivendo Nome o Descrizione compaiono le voci già usate; scegliendo un nome noto si propongono la categoria più usata e l'ultima descrizione (modificabili).
+- **Conto predefinito**: nel form del Conto puoi segnare un conto come predefinito per le nuove entrate e uno (anche diverso) per le nuove spese.
 
 ## Accesso
 Al primo avvio con database vuoto si parte dalla **registrazione**: il primo account diventa amministratore.

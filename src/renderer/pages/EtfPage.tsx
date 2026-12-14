@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { EtfOperation, EtfOperationInput, EtfPosition } from '../../shared/types';
+import { EtfCharts } from '../components/EtfCharts';
 import { EtfOperationForm } from '../components/EtfOperationForm';
 import { EtfPricesDialog } from '../components/EtfPricesDialog';
 import { PeriodFilterBar } from '../components/PeriodFilter';
@@ -141,6 +142,8 @@ export function EtfPage() {
         <div className="recap-card"><span>Capitale investito</span><b data-testid="etf-recap-invested">{recap ? formatMoney(recap.invested) : '—'}</b></div>
         <div className="recap-card"><span>Valore attuale</span><b data-testid="etf-recap-value">{recap ? formatMoney(recap.value) : '—'}</b></div>
       </div>
+
+      {data && <EtfCharts positions={data.positions} />}
 
       <section className="card" data-testid="etf-positions">
         <div className="card-head"><h3>Posizioni</h3></div>

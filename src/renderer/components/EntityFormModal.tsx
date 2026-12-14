@@ -1,8 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { categoryAllowed, CATEGORY_TYPE_LABELS, type CategoryType } from '../../shared/categoryTypes';
 import type { EntityMeta, FieldMeta } from '../../shared/entities';
-import type { Lookups, Row } from '../../shared/types';
+import type { EntrySuggestions, Lookups, Row } from '../../shared/types';
+import { normalizeText } from '../../shared/text';
+import { api } from '../lib/api';
+import type { SuggestionOption } from '../lib/autocomplete';
 import { todayIso } from '../lib/format';
+import { AutocompleteInput } from './AutocompleteInput';
 
 interface Props {
   meta: EntityMeta;
@@ -14,8 +18,9 @@ interface Props {
 }
 
 /** Valore iniziale di un campo (da riga esistente, default dei metadati o oggi per le date obbligatorie). */
-function initialValue(field: FieldMeta, initial?: Row): unknown {
+function initialValue(field: FieldMeta, initial?: Row, defaultAccountId?: number): unknown {
   if (initial) return initial[field.name] ?? '';
+  if (field.lookup === 'account' && defaultAccountId !== undefined) return defaultAccountId;
   if (field.default !== undefined && field.default !== null) return field.default;
   if (field.type === 'date' && field.required) return todayIso();
   return field.type === 'bool' ? false : '';
@@ -23,13 +28,78 @@ function initialValue(field: FieldMeta, initial?: Row): unknown {
 
 /** Form generato dai metadati dell'entità: stesso componente per tutte le anagrafiche e i movimenti. */
 export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Props) {
+  // Spese ed Entrate: conto predefinito nei nuovi inserimenti e completamento automatico da Nome/Descrizione.
+  const kind = meta.key === 'expense' || meta.key === 'income' ? meta.key : null;
+  const defaultAccountId = kind
+    ? lookups.accounts.find((a) => Number(kind === 'income' ? a.isDefaultIncome : a.isDefaultExpense) === 1)?.id
+    : undefined;
+
   const [values, setValues] = useState<Row>(() =>
-    Object.fromEntries(meta.fields.map((f) => [f.name, initialValue(f, initial)])),
+    Object.fromEntries(meta.fields.map((f) => [f.name, initialValue(f, initial, defaultAccountId)])),
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [suggestions, setSuggestions] = useState<EntrySuggestions | null>(null);
+  /** Campi di categoria/descrizione proposti in automatico (per l'avviso sotto il form). */
+  const [proposed, setProposed] = useState(false);
+  /** Campi scelti dall'utente a mano: i suggerimenti automatici non li sovrascrivono. */
+  const touched = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!kind) return;
+    let cancelled = false;
+    api.getEntrySuggestions(kind).then((s) => { if (!cancelled) setSuggestions(s); }).catch(() => undefined); // i suggerimenti sono un di più
+    return () => { cancelled = true; };
+  }, [kind]);
 
   const set = (name: string, value: unknown) => setValues((v) => ({ ...v, [name]: value }));
+  /** Modifica fatta dall'utente su un campo (descrizione, categoria): da qui in poi non si sovrascrive. */
+  const setByUser = (name: string, value: unknown) => { touched.current.add(name); if (name === 'categoryID') setProposed(false); set(name, value); };
+
+  const byName = useMemo(() => new Map((suggestions?.names ?? []).map((n) => [normalizeText(n.name), n])), [suggestions]);
+
+  /**
+   * Scrivendo (o scegliendo) un nome già usato, nei NUOVI inserimenti si propongono la categoria più usata con quel nome
+   * e la descrizione dell'ultima voce, ma solo nei campi che l'utente non ha già scelto e se la categoria è adatta al tipo.
+   */
+  function onNameChange(name: string) {
+    set('name', name);
+    if (initial || !kind) return;
+    const match = byName.get(normalizeText(name));
+    if (!match) return;
+    let any = false;
+    if (match.categoryID !== null && !touched.current.has('categoryID')) {
+      const category = lookups.categories.find((c) => c.id === match.categoryID);
+      if (category && categoryAllowed(meta.categoryType, category.groupType)) { set('categoryID', match.categoryID); any = true; }
+    }
+    if (match.description && !touched.current.has('description')) { set('description', match.description); any = true; }
+    if (any) setProposed(true);
+  }
+
+  const nameOptions: SuggestionOption[] = useMemo(
+    () => (suggestions?.names ?? []).map((n) => ({ value: n.name, hint: n.description || undefined })),
+    [suggestions],
+  );
+  // Descrizioni: prima quelle usate con lo stesso nome già scritto.
+  const currentName = normalizeText(values.name);
+  const descriptionOptions: SuggestionOption[] = useMemo(() => {
+    const all = suggestions?.descriptions ?? [];
+    const same = all.filter((d) => normalizeText(d.name) === currentName);
+    const others = all.filter((d) => normalizeText(d.name) !== currentName);
+    return [...same, ...others].map((d) => ({ value: d.text, hint: d.name }));
+  }, [suggestions, currentName]);
+
+  /** Campo con completamento (solo Nome e Descrizione di Spese ed Entrate). */
+  function autocompleteFor(f: FieldMeta): ReactNode {
+    if (!kind) return null;
+    if (f.name === 'name') {
+      return <AutocompleteInput name={f.name} label={f.label} value={String(values.name ?? '')} onChange={onNameChange} options={nameOptions} maxLength={f.maxLength} testId="field-name" />;
+    }
+    if (f.name === 'description') {
+      return <AutocompleteInput name={f.name} label={f.label} value={String(values.description ?? '')} onChange={(v) => setByUser('description', v)} options={descriptionOptions} multiline testId="field-description" />;
+    }
+    return null;
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -75,11 +145,16 @@ export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Pr
             ) : (
               <label key={f.name} className={f.type === 'textarea' ? 'wide' : undefined}>
                 <span>{f.label}{f.required ? ' *' : ''}</span>
-                <FieldInput field={f} lookups={lookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => set(f.name, v)} />
+                {autocompleteFor(f) ?? (
+                  <FieldInput field={f} lookups={lookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => setByUser(f.name, v)} />
+                )}
               </label>
             )
           ))}
         </div>
+        {proposed && !initial && (
+          <p className="suggest-note" data-testid="suggest-note">Categoria e/o descrizione proposte dalle voci precedenti con lo stesso nome: puoi modificarle.</p>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" onClick={onCancel} disabled={saving}>Annulla</button>

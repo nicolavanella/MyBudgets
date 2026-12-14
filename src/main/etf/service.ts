@@ -7,6 +7,7 @@ import { isValidIsoDate } from '../repositories/crudRepository';
 import { periodRange } from '../repositories/period';
 import { etfRowMatches, parseSearchTerms } from '../repositories/search';
 import { stringifyCsv } from '../services/csv';
+import { mapPool } from '../services/pool';
 import { buildGroups, buildRecap, type PriceInfo } from './calc';
 import { KNOWN_TICKERS } from './knownTickers';
 import { EtfRepository, ISIN_RE } from './repository';
@@ -20,21 +21,6 @@ export interface EtfServiceDeps {
   concurrency?: number;
   /** Indirizzo base del servizio prezzi: solo per i test (variabile MYBUDGETS_YAHOO_BASE); di default Yahoo Finance. */
   yahooBaseUrl?: string;
-}
-
-/** Esegue `worker` su tutti gli elementi con al massimo `limit` esecuzioni contemporanee, mantenendo l'ordine. */
-async function mapPool<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await worker(items[i]);
-      }
-    }),
-  );
-  return out;
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;

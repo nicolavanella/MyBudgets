@@ -23,6 +23,11 @@ export function prepareRow(table: string, row: RowData): RowData {
   if (table === 'categorygroup' && (row.type === undefined || row.type === null || row.type === '')) {
     return { ...row, type: inferGroupType(Number(row.id), String(row.name ?? '')) };
   }
+  if (table === 'account') {
+    // Colonne aggiunte dopo (conto predefinito): sorgenti e CSV precedenti non le hanno → nessun predefinito.
+    const flag = (v: unknown) => (Number(v) === 1 ? 1 : 0);
+    return { ...row, isDefaultIncome: flag(row.isDefaultIncome), isDefaultExpense: flag(row.isDefaultExpense) };
+  }
   return row;
 }
 

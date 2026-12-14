@@ -1,5 +1,6 @@
 import type { EntityKey } from './entities';
 import type {
+  CryptoOperation, CryptoOperationInput, CryptoOverview, CryptoPriceFetchRow, CryptoPriceSaveInput, EntrySuggestions,
   EtfOperation, EtfOperationInput, EtfOverview, EtfPriceFetchRow, EtfPriceSaveInput,
   AuthState, BackupLastRun, BackupSettings, ChangePasswordInput, ClaimInput, LoginInput, ProfileInput, PublicUser, RegisterInput,
   AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvFile, CsvImportResult,
@@ -20,6 +21,9 @@ export interface ApiContract {
   createEntity(key: EntityKey, data: Row): Promise<Row>;
   updateEntity(key: EntityKey, id: number, data: Row): Promise<Row>;
   deleteEntity(key: EntityKey, id: number): Promise<void>;
+
+  /** Nomi, descrizioni e categorie già usati nelle spese o nelle entrate dell'utente (completamento automatico del form). */
+  getEntrySuggestions(kind: 'expense' | 'income'): Promise<EntrySuggestions>;
 
   getDashboard(period: Period): Promise<DashboardData>;
   getAccountsWithBalance(): Promise<AccountWithBalance[]>;
@@ -58,6 +62,18 @@ export interface ApiContract {
   saveEtfPrices(rows: EtfPriceSaveInput[]): Promise<number>;
   /** Esporta le operazioni oppure i gruppi (come la vista scelta) rispettando periodo e ricerca. */
   exportEtfCsv(view: 'operations' | 'groups', period?: Period, search?: string): Promise<CsvExportResult>;
+
+  /** Crypto: recap, posizioni, gruppi e operazioni dell'utente nel periodo, eventualmente ristretti da una ricerca. */
+  getCryptoOverview(period?: Period, search?: string): Promise<CryptoOverview>;
+  createCryptoOperation(input: CryptoOperationInput): Promise<CryptoOperation>;
+  updateCryptoOperation(id: number, input: CryptoOperationInput): Promise<CryptoOperation>;
+  deleteCryptoOperation(id: number): Promise<void>;
+  /** Recupera i prezzi da Yahoo Finance (anteprima, non salva). `tickers` sostituisce i ticker (per simbolo) per questa richiesta. */
+  fetchCryptoPrices(tickers?: Record<string, string>): Promise<CryptoPriceFetchRow[]>;
+  /** Salva prezzi e ticker in `crypto_price`; restituisce quante crypto sono state aggiornate. */
+  saveCryptoPrices(rows: CryptoPriceSaveInput[]): Promise<number>;
+  /** Esporta le operazioni oppure i gruppi (come la vista scelta) rispettando periodo e ricerca. */
+  exportCryptoCsv(view: 'operations' | 'groups', period?: Period, search?: string): Promise<CsvExportResult>;
 
   /** Impostazioni e stato dei backup automatici (solo amministratori). */
   getBackupSettings(): Promise<BackupSettings>;
