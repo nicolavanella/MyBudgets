@@ -1,13 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { createApi } from './api';
-import { readConfiguredUserId } from './config';
+import { createApi, createAuthApi } from './api';
+import { AuthService } from './auth/authService';
+import { readAutologinUserId } from './config';
 import { SqliteDatabase } from './db/sqliteDatabase';
 import { runMigrations } from './db/migrate';
 import { SQLITE_MIGRATIONS } from './db/schema';
 import { DomainError } from './errors';
-import { ensureUserExists, FixedUserContext } from './userContext';
+import { ElectronSecretStore } from './electronSecretStore';
+import { applyDefaultData } from './services/defaultData';
+import { ensureUserExists, SessionUserContext } from './userContext';
 
 /** Avvio: apre il DB, applica le migrazioni, registra l'API e crea la finestra. */
 async function bootstrap(): Promise<void> {
@@ -18,10 +21,28 @@ async function bootstrap(): Promise<void> {
   const db = SqliteDatabase.open(dbPath);
   await runMigrations(db, SQLITE_MIGRATIONS);
 
-  const userContext = new FixedUserContext(readConfiguredUserId(userDataDir));
-  await ensureUserExists(db, userContext.getCurrentUserId());
+  // Dati di default (valute, gruppi e categorie): solo al primo avvio e solo se le tabelle sono vuote.
+  const defaultsDir = app.isPackaged
+    ? join(process.resourcesPath, 'defaults')
+    : join(app.getAppPath(), 'resources', 'defaults');
+  await applyDefaultData(db, defaultsDir);
 
-  const api = createApi({ db, userContext, appVersion: app.getVersion(), dbPath });
+  // Sessione: nessun utente finché non si fa login (o non si ripristina «Resta connesso»).
+  const session = new SessionUserContext();
+  const auth = new AuthService({ db, session, secrets: new ElectronSecretStore(userDataDir) });
+  await auth.restoreSession();
+
+  // Accesso automatico: SOLO sviluppo/test (variabile d'ambiente MYBUDGETS_USER_ID).
+  const autologin = readAutologinUserId();
+  if (autologin !== null) {
+    await ensureUserExists(db, autologin);
+    await auth.loginAs(autologin);
+  }
+
+  const api = {
+    ...createApi({ db, userContext: session, appVersion: app.getVersion(), dbPath, afterImport: () => auth.revalidateSession() }),
+    ...createAuthApi(auth),
+  };
   const methods = api as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
 
   // Unico canale IPC per l'API: accetta solo i metodi dichiarati nel contratto.
@@ -40,6 +61,7 @@ async function bootstrap(): Promise<void> {
 
   // Finestre di dialogo per file (CSV): restano nel main perché l'UI non accede al file system.
   ipcMain.handle('dialog:saveText', async (_e, suggestedName: string, content: string) => {
+    session.getCurrentUserId(); // richiede un utente connesso
     const res = await dialog.showSaveDialog({
       defaultPath: suggestedName,
       filters: [{ name: 'CSV', extensions: ['csv'] }],
@@ -50,6 +72,7 @@ async function bootstrap(): Promise<void> {
     return true;
   });
   ipcMain.handle('dialog:openText', async () => {
+    session.getCurrentUserId();
     const res = await dialog.showOpenDialog({
       properties: ['openFile'],
       filters: [{ name: 'CSV', extensions: ['csv'] }],
@@ -60,6 +83,7 @@ async function bootstrap(): Promise<void> {
 
   // Esportazione database: scrive un file CSV per tabella nella cartella scelta dall'utente.
   ipcMain.handle('dialog:saveFiles', async (_e, list: { name: string; content: string }[]) => {
+    session.getCurrentUserId();
     const res = await dialog.showOpenDialog({
       title: 'Scegli la cartella in cui salvare i file CSV',
       properties: ['openDirectory', 'createDirectory'],
@@ -78,6 +102,7 @@ async function bootstrap(): Promise<void> {
 
   // Importazione database: legge tutti i file .csv della cartella scelta (max 50 MB ciascuno).
   ipcMain.handle('dialog:openFolder', async () => {
+    session.getCurrentUserId();
     const res = await dialog.showOpenDialog({
       title: 'Scegli la cartella con i file CSV da importare',
       properties: ['openDirectory'],

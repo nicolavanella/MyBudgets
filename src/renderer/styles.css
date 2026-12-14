@@ -96,3 +96,25 @@ label.check span, .form-grid label.check span { font-size: 14px; color: var(--te
 .wealth-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .wealth-form label { display: flex; flex-direction: column; gap: 3px; width: 150px; }
 code { background: var(--th-bg); padding: 1px 5px; border-radius: 4px; }
+
+/* ===== Accesso e registrazione ===== */
+.auth-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; position: relative; }
+.auth-theme { position: absolute; top: 16px; right: 20px; }
+.auth-card { width: min(440px, 100%); background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 28px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08); }
+.auth-card h1 { margin: 0 0 2px; text-align: center; }
+.auth-card > p { text-align: center; margin: 0 0 16px; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 16px; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-field { display: flex; flex-direction: column; gap: 4px; }
+.auth-field > span:first-child { font-size: 12px; color: var(--muted); }
+.password-row { display: flex; gap: 6px; }
+.password-row input { flex: 1; min-width: 0; }
+button.ghost { background: transparent; padding: 4px 8px; }
+.field-error { color: var(--danger); }
+.info-box { background: var(--th-bg); border-radius: 6px; padding: 8px 10px; margin: 0; }
+.claim-box { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.claim-box p { margin: 0; }
+header > button { padding: 4px 12px; }
+.auth-form label.check { align-self: flex-start; min-height: 0; }
+.auth-form p { margin: 0; }
+label.check { display: flex; }

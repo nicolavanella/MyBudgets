@@ -150,3 +150,45 @@ export interface DatabaseCsvInspection {
 }
 
 export type DatabaseImportResult = MysqlImportResult;
+
+/** Utente senza dati sensibili (mai la password). */
+export interface PublicUser {
+  id: number;
+  username: string;
+  fullname: string;
+  email: string;
+  role: string;
+}
+
+export interface AuthState {
+  authenticated: boolean;
+  user: PublicUser | null;
+  /** True se nel database esiste almeno un utente. */
+  hasUsers: boolean;
+  /** Account senza password utilizzabile (database di versioni precedenti o importati): possono impostarne una. */
+  claimable: { id: number; username: string; fullname: string }[];
+  /** True se il sistema operativo permette di cifrare la sessione per «Resta connesso». */
+  rememberAvailable: boolean;
+}
+
+export interface RegisterInput {
+  username: string;
+  fullname: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+}
+
+export interface LoginInput {
+  /** Nome utente o email. */
+  identifier: string;
+  password: string;
+  remember?: boolean;
+}
+
+export interface ClaimInput {
+  userId: number;
+  password: string;
+  confirmPassword: string;
+  remember?: boolean;
+}

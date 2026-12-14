@@ -1,4 +1,4 @@
-import type { ApiContract } from '../../shared/api';
+import { AUTH_REQUIRED_MESSAGE, type AppApi } from '../../shared/api';
 
 declare global {
   interface Window {
@@ -16,11 +16,17 @@ declare global {
  * Client dell'API: ogni metodo di `ApiContract` diventa una chiamata IPC al
  * processo principale. Il Proxy evita di scrivere a mano un wrapper per metodo.
  */
-export const api = new Proxy({} as ApiContract, {
+export const AUTH_REQUIRED_EVENT = 'mybudgets:auth-required';
+
+export const api = new Proxy({} as AppApi, {
   get:
     (_target, method: string) =>
     (...args: unknown[]) =>
-      window.mybudgets.invoke(method, args),
+      window.mybudgets.invoke(method, args).catch((err: unknown) => {
+        // Sessione scaduta o disconnessa: l'App torna alla pagina di accesso.
+        if (err instanceof Error && err.message === AUTH_REQUIRED_MESSAGE) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+        throw err;
+      }),
 });
 
 export const files = {

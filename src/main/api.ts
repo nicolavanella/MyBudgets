@@ -1,5 +1,5 @@
 import { isEntityKey } from '../shared/entities';
-import type { ApiContract } from '../shared/api';
+import type { ApiContract, AuthApiContract } from '../shared/api';
 import type { AppInfo, MysqlConnectionConfig, Period } from '../shared/types';
 import type { Database } from './db/database';
 import { MysqlDatabase } from './db/mysqlDatabase';
@@ -12,6 +12,7 @@ import { importExpensesCsv } from './services/csvService';
 import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseTables } from './services/dbCsv';
 import { exportEntityCsv } from './services/entityCsvExport';
 import { importFromDatabase } from './services/mysqlImporter';
+import type { AuthService } from './auth/authService';
 import { ensureUserExists, type UserContext } from './userContext';
 
 export interface ApiDependencies {
@@ -22,6 +23,12 @@ export interface ApiDependencies {
   /** Iniettabile nei test per sostituire la connessione MySQL. */
   connectSource?: (config: MysqlConnectionConfig) => Promise<Database>;
   now?: () => Date;
+  /**
+   * Chiamata dopo un'importazione che può aver sostituito gli utenti. Di default ricrea
+   * l'utente corrente se manca (le chiavi esterne lo richiedono); l'app, con il login,
+   * la sostituisce con la verifica della sessione.
+   */
+  afterImport?: () => Promise<void>;
 }
 
 function assertPeriod(period: Period | undefined): Period {
@@ -44,6 +51,7 @@ function assertEntity(key: unknown) {
  * `UserContext`, così un futuro login non richiede modifiche a questo file.
  */
 export function createApi(deps: ApiDependencies): ApiContract {
+  const afterImport = deps.afterImport ?? (() => ensureUserExists(deps.db, deps.userContext.getCurrentUserId()));
   const { db, userContext } = deps;
   const now = deps.now ?? (() => new Date());
   const uid = () => userContext.getCurrentUserId();
@@ -53,7 +61,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const wealth = new WealthRepository(db);
   const lookups = new LookupRepository(db);
 
-  return {
+  const api: ApiContract = {
     async appInfo(): Promise<AppInfo> {
       const user = await db.queryOne<{ username: string }>('SELECT `username` FROM `user` WHERE `id` = ?', [uid()]);
       return { version: deps.appVersion, userId: uid(), username: user?.username ?? '?', dbPath: deps.dbPath };
@@ -89,8 +97,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
     inspectDatabaseCsv: async (files) => inspectDatabaseCsv(files),
     async importDatabaseCsv(files, tables) {
       const result = await importDatabaseCsv(db, files, tables);
-      // Se la sostituzione di `user` ha tolto l'utente corrente lo ricreiamo (le chiavi esterne lo richiedono).
-      await ensureUserExists(db, uid());
+      await afterImport();
       return result;
     },
 
@@ -104,9 +111,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
       }
       try {
         const result = await importFromDatabase(source, db);
-        // Se i dati importati non contengono l'utente corrente, lo ricreiamo
-        // (le chiavi esterne richiedono che esista).
-        await ensureUserExists(db, uid());
+        await afterImport();
         return result;
       } catch (err) {
         if (err instanceof DomainError) throw err;
@@ -115,5 +120,28 @@ export function createApi(deps: ApiDependencies): ApiContract {
         await source.close();
       }
     },
+  };
+
+  // Guardia: OGNI metodo dei dati richiede un utente connesso, anche quelli che
+  // non leggono l'utente (es. l'elenco delle tabelle del database).
+  return Object.fromEntries(
+    Object.entries(api).map(([name, fn]) => [
+      name,
+      async (...args: unknown[]) => {
+        uid();
+        return (fn as (...a: unknown[]) => Promise<unknown>)(...args);
+      },
+    ]),
+  ) as unknown as ApiContract;
+}
+
+/** Accesso e registrazione: gli unici metodi chiamabili senza essere connessi. */
+export function createAuthApi(auth: AuthService): AuthApiContract {
+  return {
+    getAuthState: () => auth.getState(),
+    register: (input) => auth.register(input),
+    login: (input) => auth.login(input),
+    claimAccount: (input) => auth.claimAccount(input),
+    logout: () => auth.logout(),
   };
 }

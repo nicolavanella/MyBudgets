@@ -5,3 +5,4 @@ dist/
 *.sqlite-shm
 test-results/
 playwright-report/
+release/

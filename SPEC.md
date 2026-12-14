@@ -1,7 +1,7 @@
 # SPEC — myBudgets (versione Electron)
 
-**Versione specifiche:** 0.5 — allineata al rilascio 0.3.0 dell'app
-**Data:** 2026-11-09
+**Versione specifiche:** 0.6 — allineata al rilascio 0.4.0 dell'app
+**Data:** 2026-11-10
 
 ## 1. Obiettivo
 Replicare in un'app desktop Electron le funzionalità dell'app PHP (myBudgets-PHP),
@@ -9,6 +9,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 
 - **Fase 1 (rilascio 0.1.0, completata):** parità funzionale (escluso ETF) + CRUD completo.
 - **Rilascio 0.2.0:** leggibilità delle tabelle, tema chiaro/scuro, esportazione CSV delle entità.
+- **Rilascio 0.4.0:** accesso e registrazione utenti, dati di default al primo avvio, build e installer per Windows (NSIS), macOS e Linux.
 - **Rilascio 0.3.0:** categorie per tipo nei form, ordinamento per colonna, CSV delle spese nella pagina Spese, esportazione/importazione del database in CSV.
 - **Fase 2 (futura):** sezione ETF, login, nuove funzioni.
 
@@ -27,7 +28,7 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F8 | Patrimonio | `wealth.php` | Salvataggio annuale con min/max storici, elenco | ✅ |
 | F9 | Import/Export CSV delle spese | `import_process.php`, `export_process.php` | Pulsanti «Importa CSV» ed «Esporta CSV» nella pagina **Spese** (dalla 0.3.0; prima in Impostazioni). L'export usa il formato unico di F13; l'import riconosce le colonne per nome, rispetta `isTaxDeductible`, è «tutto o niente» e mostra gli errori riga per riga | ✅ |
 | F10 | Modifica e cancellazione | — (nuovo) | Update/Delete per conti, trasferimenti, spese, entrate, risparmi, investimenti, patrimonio, categorie, gruppi, pagatori | ✅ |
-| F11 | Utente corrente configurabile | — (nuovo) | `UserContext` unica sorgente di `userID` (default 3; env `MYBUDGETS_USER_ID` o `config.json`) | ✅ |
+| F11 | Utente corrente | — (nuovo) | `UserContext` unica sorgente di `userID`. Dalla 0.4.0 l'implementazione è la sessione di login (`SessionUserContext`); `MYBUDGETS_USER_ID` resta solo come accesso automatico di sviluppo/test (spento di default); `config.json` non è più letto | ✅ |
 | F12 | Importazione da MySQL | — (nuovo) | Copia in SQLite di tutti i dati del DB MySQL, preservando gli id | ✅ (vedi §7) |
 | F13 | Esportazione CSV delle entità | — (nuovo, 0.2.0; Spese dalla 0.3.0) | Pulsante «Esporta CSV» su Spese, Entrate, Risparmi, Investimenti, Conti e Trasferimenti. File con `id` + tutti i campi + colonne con i **nomi** leggibili (categoria, conto, pagatore); per i Conti anche `currentAmount`. Rispetta il periodo selezionato nella pagina (per Conti e Trasferimenti, privi di filtro, esporta tutto). Nome file `entrate-AAAA-MM-GG.csv`, UTF-8 con BOM | ✅ |
 | F14 | Tema chiaro/scuro | — (nuovo, 0.2.0) | Selettore Automatico (segue il sistema) / Chiaro / Scuro in testata; scelta ricordata; vale per pagine, tabelle, finestre e grafici (ridisegnati) | ✅ |
@@ -38,17 +39,21 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F18 | Database in CSV | — (nuovo, 0.3.0) | In Impostazioni: **Esporta** (scelta delle tabelle, tutte di default → un `<tabella>.csv` per tabella in una cartella, colonne grezze con gli id, UTF-8 con BOM) e **Importa** (scelta cartella → elenco dei file riconosciuti con controllo di intestazioni e valori → sostituzione del contenuto delle tabelle selezionate, tutto o niente). Campo vuoto = NULL. Si può importare un CSV senza la colonna `type` dei gruppi (viene dedotta) | ✅ |
 | F19 | Campo «Detraibile» allineato | — (0.3.0) | La casella è allineata a sinistra con gli altri campi, con l'etichetta a destra e centrata sulla riga | ✅ |
 
+| F20 | Accesso e registrazione | — (nuovo, 0.4.0) | Pagina di accesso (nome utente o email + password, «Resta connesso» facoltativo) e di registrazione (nome utente, nome completo, email, password con conferma), con validazione immediata e messaggi in italiano. Logout dall'intestazione. Password con `scrypt` (Node, nessuna dipendenza); errore di accesso generico; rallentamento dopo 5 errori di fila (30 s, raddoppia, max 15 min). **Ogni** chiamata ai dati è rifiutata dal processo principale (`UNAUTHENTICATED`) senza utente connesso, comprese le finestre di file. Primo account su database senza password utilizzabili = amministratore, i successivi utenti normali. **Account esistenti** (utente 3 di versioni precedenti o importati da MySQL) con password vuota o in formato non riconosciuto compaiono in «Account esistenti senza password»: si imposta una password e i dati restano loro. «Resta connesso»: token casuale cifrato con la protezione del sistema operativo (Electron `safeStorage`), valido 30 giorni dall'ultimo uso, un solo token per computer; disattivato se il sistema non offre cifratura. Dopo un'importazione che elimina l'utente connesso si torna all'accesso | ✅ |
+| F21 | Dati di default al primo avvio | — (nuovo, 0.4.0) | Valute (4, con tassi), gruppi (4) e categorie (29) dai CSV in `resources/defaults`, con gli id del file e il tipo dei gruppi dedotto. Caricati **una sola volta** (marcatore in `app_settings`): gruppi e categorie solo se entrambe le tabelle sono vuote; valute mancanti aggiunte e valute non modificate (senza tasso, cioè il seme della migrazione 2) aggiornate con i dati del file; nulla di ciò che l'utente ha cambiato viene toccato; cancellando dati i default non tornano. Tabelle condivise: valgono per tutti gli utenti | ✅ |
+| F22 | Build e installer | — (nuovo, 0.4.0) | `electron-builder` (solo sviluppo): **Windows** installer NSIS guidato (x64, per utente senza permessi di amministratore, scelta cartella, collegamenti, disinstallatore, dati utente conservati), **macOS** `.dmg` (x64 e arm64), **Linux** `AppImage` e `.deb` (x64). Comandi `npm run dist:win|dist:mac|dist:linux|dist|pack`; flusso GitHub Actions su tre sistemi che pubblica gli installer come artefatti e, su tag `v*`, in una Release. Icona provvisoria in `build/icon.png`. Pacchetti non firmati (vedi §7) | ✅ |
+
 ### 2.2 Fuori ambito (rimandato)
 - Sezione ETF (`etf*.php`, `addEtf.php`, `updateEtfPrices.php`, `testYahoo.php`, `prezzi_storici.json`).
   Le tabelle `etf`, `etf_price`, `etf_prices` sono create e importate da MySQL, senza interfaccia.
-- Login/autenticazione (predisposto da F11).
+- Recupero password, avatar, funzioni riservate all'amministratore, aggiornamenti automatici, pulsante «Ripristina i dati di default».
 - Tabelle `transaction` / `transactionentry` (partita doppia, quasi inutilizzate nell'app PHP): create e importate, senza interfaccia.
 
 ## 3. Modello dati
 Schema SQLite v1 = replica del dump MySQL `Dump20261001` (stessi nomi di tabelle e colonne):
 `user`, `account`, `accounttransfer`, `category`, `categorygroup`, `currency`, `expense`, `income`,
 `investment`, `saving`, `payers`, `wealth`, `transaction`, `transactionentry`, `etf`, `etf_price`, `etf_prices`
-+ `schema_migrations` (stato delle migrazioni).
++ `schema_migrations` (stato delle migrazioni), `app_settings` (marcatori interni, es. default già caricati) e `auth_session` (sessioni «Resta connesso»: solo l'hash SHA-256 del token). Le ultime tre non fanno parte di esportazione/importazione del database.
 
 Conversioni di tipo: DECIMAL→REAL (importi arrotondati a 2 decimali in scrittura e in lettura),
 date/datetime→TEXT ('AAAA-MM-GG[ HH:MM:SS]'), tinyint(1)→INTEGER, ENUM→TEXT con CHECK.
@@ -59,7 +64,7 @@ Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INV
 ## 4. Anomalie dell'app PHP e decisioni
 | # | Anomalia | Decisione |
 |---|----------|-----------|
-| 1 | `userID = 3` fisso | Gestito da F11 |
+| 1 | `userID = 3` fisso | Sostituito da accesso e sessione (F11, F20) |
 | 2 | Query per interpolazione di stringhe | Corretto: solo query parametrizzate |
 | 3 | Credenziali DB in chiaro | Corretto: MySQL solo per l'import, credenziali inserite a runtime e mai salvate |
 | 4 | Nessuna modifica/cancellazione | Gestito da F10 |
@@ -77,6 +82,8 @@ Migrazione 3 (0.3.0): colonna `categorygroup.type` (INCOME, EXPENSE, SAVING, INV
 - Database: **SQLite** via `better-sqlite3` 13 (binari N-API precompilati: nessuna ricompilazione per Electron)
 - Accesso al DB: **repository con adattatori scritti a mano** (interfaccia `Database` + `Dialect`), senza ORM né query builder
 - MySQL: `mysql2` come dipendenza **opzionale**, usata solo da `MysqlDatabase`
+- Installer: **electron-builder** 26 (dipendenza di sviluppo; NSIS per Windows, dmg per macOS, AppImage/deb per Linux)
+- Password: `scrypt` di Node (`node:crypto`); sessione ricordata con `safeStorage` di Electron
 - Test: **Vitest** (unitari e integrazione), **Playwright** (end-to-end sull'app Electron reale)
 - CSV scritto a mano (nessuna dipendenza)
 
@@ -91,12 +98,25 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 - SQL portabile: filtri per periodo con intervalli di date; anno/mese tramite `Dialect`.
 - Una sola connessione SQLite con coda seriale: nessun intreccio tra transazioni.
 
-## 7. Limiti noti del rilascio 0.1.0
+## 7. Limiti noti (aggiornati alla 0.4.0)
 - `MysqlDatabase` (e quindi F12 contro un server reale) **non è stato provato** su un server MySQL: la logica di copia è testata con una sorgente simulata, ma la connessione reale va verificata dall'utente.
 - E2E eseguiti su Linux (Xvfb); su Windows non ancora provati.
-- Nessun installer/pacchetto distribuibile (solo `npm start`).
+- **Installer non firmati**: Windows mostra l'avviso SmartScreen; macOS richiede un'approvazione manuale (la firma e la notarizzazione richiedono un account Apple Developer). I punti di aggancio per i certificati ci sono (`SIGN=1`, `CSC_LINK`…).
+- Il `.dmg` si costruisce **solo su macOS** (o sul runner macOS della CI) e non è stato né costruito né provato qui.
+- L'installer NSIS è stato **generato** (da Linux, con Wine) e il contenuto dell'app Windows controllato, ma **l'installazione non è stata eseguita con successo in questo ambiente** (sotto Wine l'installazione silenziosa non si completa): va provata su un Windows reale. AppImage e `.deb` sono stati generati; l'app Linux impacchettata è stata avviata e provata.
+- Il login protegge l'USO dell'app ma **il file SQLite non è cifrato**: chi lo apre con altri strumenti vede i dati.
+- Non esiste il recupero della password (app offline, nessuna email): chi la dimentica non può rientrare dall'interfaccia.
+- Chiunque abbia accesso al computer può impostare la password di un account «senza password» (database di versioni precedenti o importati): è il compromesso scelto per non perdere i dati esistenti.
+- Gruppi, categorie e valute sono **condivisi tra tutti gli utenti**: una modifica fatta da uno la vedono tutti.
+- «Resta connesso» richiede la cifratura del sistema: su Linux senza portachiavi è disattivato.
 - Non c'è conversione di valuta (come nell'app PHP): i totali sommano gli importi indipendentemente dalla valuta.
 - Il passaggio di SQLite → MySQL come database principale non è ancora disponibile (serve uno schema MySQL e le migrazioni per il dialetto MySQL); l'architettura lo prevede.
+
+### Note di 0.4.0
+- **Primo avvio:** database vuoto → pagina di registrazione del primo account (amministratore). Aggiornando da 0.3.0 con dati esistenti, l'utente 3 compare in «Account esistenti senza password».
+- **Sviluppo/test:** `MYBUDGETS_USER_ID=3` avvia l'app già connessa (crea l'utente se manca); i test end-to-end lo usano tranne quelli di accesso, che avviano istanze senza.
+- La guardia sull'accesso sta nell'API del processo principale: l'interfaccia non può aggirarla.
+- Valute dai default: nomi e tassi del file (es. «US Dollar», GBP 0.85); i tassi non sono ancora usati per convertire gli importi.
 
 ### Note di 0.3.0
 - **Regole dell'importazione CSV del database:** colonne riconosciute per nome (senza distinguere maiuscole), colonne sconosciute o mancanti = errore (tranne `type` dei gruppi); interi, decimali (separatore: punto) e date (AAAA-MM-GG, con ora per i timestamp) vengono verificati; max 20 errori mostrati. Le tabelle si sostituiscono con id conservati.

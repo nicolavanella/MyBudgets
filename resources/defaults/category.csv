@@ -1,0 +1,30 @@
+id,groupID,name,description,icon,priority,keywords,createdAt,modifiedAt
+1,1,Stipendio,Entrata principale,💶,0,"stipendio,lavoro",2026-02-14 18:20:22,2026-02-18 15:32:01
+2,1,Entrate extra,Entrata secondaria,💶,1,"extra,secondaria",2026-02-14 18:20:22,2026-04-21 12:25:45
+3,1,Regali,Regali,🎁,2,"extra,regali",2026-02-14 18:20:22,2026-04-21 12:25:45
+4,1,Vincite,"Vincite, premi",🌼,3,"vincite,premi",2026-02-14 18:20:22,2026-04-21 12:25:45
+5,2,Casa,Spese per la casa generiche,🏠,0,casa,2026-02-14 18:20:22,2026-02-18 15:32:01
+6,2,Affitto,"Casa, garage, altro",🏠,0,"casa,affitto",2026-02-14 18:20:22,2026-02-18 15:32:01
+7,2,Bollette,Utenze,🏢,0,"casa,bollette,luce,gas,rifiuti,telefono",2026-02-14 18:20:22,2026-02-18 15:32:01
+8,2,Tasse,Tasse,🏢,0,"tasse,commercialista,multe",2026-02-14 18:20:22,2026-02-18 15:32:01
+9,2,Spesa/Cibo,Alimentari,🍅,0,"alimentari,supermercato,mercato",2026-02-14 18:20:22,2026-02-18 15:32:01
+10,2,Salute,"Farmacia, medico",🏥,0,"farmaci,cure,medico",2026-02-17 12:19:31,2026-02-18 15:32:01
+11,2,Varie,Spese varie,🏧,1,"spese,generiche",2026-02-17 12:19:31,2026-03-04 18:10:43
+12,2,Auto,"Meccanico, benzina,bollo",🚗,1,"meccanico,benzina,bollo",2026-02-17 12:19:31,2026-03-04 18:10:44
+13,2,Trasporti,"Bus,treni, parcheggi",🚌,1,"mezzi,pubblici",2026-02-17 12:19:31,2026-03-04 18:10:44
+14,2,Viaggi,"Voli, hotel",🎫,1,"viaggio,hotel,b&b,musei",2026-02-17 12:19:31,2026-03-04 18:10:44
+15,2,Bar/Ristoranti,"Colazione,Pizza,Sushi",🍜,1,"caffè,cornetto,pizza,sushi,ristorante",2026-02-17 12:19:31,2026-03-04 18:10:44
+16,2,Eventi/Uscite,"Anniversari, feste",🎉,1,"anniversario,festa,compleanno",2026-02-17 12:19:31,2026-03-04 18:10:44
+17,2,Regali,Regali,🎁,1,"compleanno,laurea,matrimonio,festa",2026-02-17 12:19:31,2026-03-04 18:10:44
+18,2,Abbigliamento,Vestiti,👕,1,"vestito,scarpe,pantaloni,maglie",2026-02-17 12:19:31,2026-03-04 18:10:44
+19,2,Abbonamenti,"Palestra,Netflix",🎭,1,"abbonamento,tv,netflix",2026-02-17 12:19:31,2026-03-04 18:10:44
+20,2,Acquisti online,"Amazon, ebay",💻,1,"amazon,ebay,temu ",2026-02-17 12:19:31,2026-03-04 18:10:44
+21,2,Cura personale,"Palestra, terme, massaggi",🧡,1,"terme,massaggio,estetista",2026-02-17 12:19:31,2026-03-04 18:10:44
+22,2,Fumo,Tabacco,😤,1,"sigarette,tabacchi,filtri,cartine",2026-02-17 12:19:31,2026-03-04 18:10:44
+23,3,Fondo di emergenza,Spese impreviste,🐖,0,"emergenza,imprevisti",2026-02-17 12:19:31,2026-02-18 15:32:01
+24,3,Risparmio,Piano di accumulo (PAC),🐖,0,"pac, accumulo,salvadanaio",2026-02-17 12:19:31,2026-02-18 15:32:01
+25,3,Libretto,Risparmi accantonati,🐖,0,"libretto,salvadanaio",2026-02-17 12:19:31,2026-02-18 15:32:01
+26,4,Crypto,Bitcoin e altre criptolavute,💹,0,"crypto, btc",2026-02-17 12:19:31,2026-02-18 15:32:01
+27,4,ETF,"ETF, azioni, obbligazioni",💹,0,"etf,azioni,degiro,kraken",2026-02-17 12:19:31,2026-02-18 15:32:01
+28,4,Aziende,"Quote, crowdfunding",💹,0,"crowdfunding,azioni",2026-02-17 12:19:31,2026-02-18 15:32:01
+29,4,Assicurazioni,Polizze e premi,💹,0,"auto,professionale,salute,vita",2026-07-06 11:01:53,2026-07-06 11:01:53

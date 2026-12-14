@@ -1,6 +1,6 @@
 {
   "name": "mybudgets-electron",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "myBudgets - gestione del budget personale (app desktop Electron)",
   "main": "dist/main/main/main.js",
@@ -13,13 +13,16 @@
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "test:all": "npm run typecheck && npm test && npm run test:e2e"
+    "test:all": "npm run typecheck && npm test && npm run test:e2e",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "node scripts/dist.cjs current",
+    "dist:win": "node scripts/dist.cjs win",
+    "dist:mac": "node scripts/dist.cjs mac",
+    "dist:linux": "node scripts/dist.cjs linux",
+    "test:packaged": "playwright test --config playwright.packaged.config.ts"
   },
   "dependencies": {
-    "better-sqlite3": "^13.0.3",
-    "chart.js": "^4.6.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "better-sqlite3": "^13.0.3"
   },
   "optionalDependencies": {
     "mysql2": "^3.24.6"
@@ -31,9 +34,122 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
+    "chart.js": "^4.6.1",
     "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
     "vitest": "^5.1.0"
-  }
+  },
+  "author": {
+    "name": "MyBudgets",
+    "email": "noreply@mybudgets.local"
+  },
+  "homepage": "https://github.com/your-account/mybudgets-electron",
+  "license": "UNLICENSED",
+  "build": {
+    "appId": "com.mybudgets.app",
+    "productName": "MyBudgets",
+    "copyright": "Copyright © 2026 MyBudgets",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/defaults",
+        "to": "defaults"
+      }
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "MyBudgets-Setup-${version}-${arch}.${ext}",
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node",
+        "!node_modules/better-sqlite3/prebuilds/win32-arm64.node",
+        "!node_modules/better-sqlite3/{deps,src,binding.gyp}"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MyBudgets",
+      "uninstallDisplayName": "MyBudgets",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "multiLanguageInstaller": false,
+      "language": "1040"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.finance",
+      "artifactName": "MyBudgets-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node",
+        "!node_modules/better-sqlite3/{deps,src,binding.gyp}"
+      ]
+    },
+    "dmg": {
+      "title": "MyBudgets ${version}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office;Finance",
+      "maintainer": "MyBudgets <noreply@mybudgets.local>",
+      "synopsis": "Gestione del budget personale",
+      "description": "MyBudgets: entrate, spese, risparmi, investimenti, conti e patrimonio.",
+      "artifactName": "MyBudgets-${version}-linux-${arch}.${ext}",
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{darwin,win32}-*.node",
+        "!node_modules/better-sqlite3/prebuilds/linux-arm64.node",
+        "!node_modules/better-sqlite3/prebuilds/linuxmusl-*.node",
+        "!node_modules/better-sqlite3/{deps,src,binding.gyp}"
+      ],
+      "executableName": "mybudgets",
+      "syncDesktopName": true
+    }
+  },
+  "desktopName": "mybudgets.desktop"
 }

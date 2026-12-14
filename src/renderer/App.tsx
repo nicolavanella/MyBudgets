@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { AuthState, PublicUser } from '../shared/types';
 import { ThemeToggle } from './components/ThemeToggle';
-import { api } from './lib/api';
+import { api, AUTH_REQUIRED_EVENT } from './lib/api';
 import { useAsync } from './lib/useAsync';
 import { AccountsPage } from './pages/AccountsPage';
+import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { MovementsPage } from './pages/MovementsPage';
 import { RecapPage } from './pages/RecapPage';
@@ -17,24 +19,51 @@ const PAGES = [
 ] as const;
 type PageId = (typeof PAGES)[number][0];
 
+/**
+ * Radice dell'app: finché non si è connessi mostra la pagina di accesso/registrazione;
+ * dopo l'accesso mostra l'applicazione. Se la sessione viene a mancare (es. un'importazione
+ * ha sostituito gli utenti) si torna automaticamente alla pagina di accesso.
+ */
 export function App() {
+  const auth = useAsync<AuthState>(() => api.getAuthState(), []);
+
+  useEffect(() => {
+    window.addEventListener(AUTH_REQUIRED_EVENT, auth.reload);
+    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, auth.reload);
+  }, [auth.reload]);
+
+  if (auth.error) return <div className="container"><p className="error">{auth.error}</p></div>;
+  if (!auth.data) return <div className="container"><p className="muted">Caricamento…</p></div>;
+  if (!auth.data.authenticated || !auth.data.user) {
+    return <AuthPage key={auth.data.hasUsers ? 'users' : 'empty'} state={auth.data} onAuthenticated={auth.reload} />;
+  }
+  return <MainApp user={auth.data.user} onAuthChange={auth.reload} />;
+}
+
+function MainApp({ user, onAuthChange }: { user: PublicUser; onAuthChange: () => void }) {
   const [page, setPage] = useState<PageId>('home');
   // `epoch` cambia dopo un'importazione massiva di dati: ricarica anagrafiche e informazioni senza
   // rimontare la pagina corrente (altrimenti l'esito dell'importazione scomparirebbe subito).
   // Le altre pagine si ricaricano da sole quando vengono aperte.
   const [epoch, setEpoch] = useState(0);
   const lookups = useAsync(() => api.getLookups(), [page, epoch]);
-  const info = useAsync(() => api.appInfo(), [epoch]);
 
-  const refresh = () => setEpoch((e) => e + 1);
+  // Dopo un'importazione gli utenti possono essere cambiati: si riverifica anche la sessione.
+  const refresh = () => { setEpoch((e) => e + 1); onAuthChange(); };
   const l = lookups.data;
+
+  async function logout() {
+    await api.logout();
+    onAuthChange();
+  }
 
   return (
     <div className="container">
       <header>
         <h1>MyBudgets</h1>
-        {info.data && <small>Utente: {info.data.username} (ID {info.data.userId})</small>}
+        <small data-testid="current-user">Utente: {user.username} (ID {user.id})</small>
         <ThemeToggle />
+        <button onClick={logout} data-testid="logout-button">Esci</button>
         <nav data-testid="nav">
           {PAGES.map(([id, label]) => (
             <button key={id} className={page === id ? 'primary' : ''} onClick={() => setPage(id)}>{label}</button>

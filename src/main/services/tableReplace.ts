@@ -1,5 +1,5 @@
 import { inferGroupType } from '../../shared/categoryTypes';
-import { CASCADE_DEPENDENTS, IMPORT_TABLES } from '../db/schema';
+import { CASCADE_DEPENDENTS, IMPORT_TABLES, type ImportTable } from '../db/schema';
 import { isForeignKeyError, type Database, type SqlValue } from '../db/database';
 import { DomainError } from '../errors';
 
@@ -88,19 +88,24 @@ export async function replaceTables(tx: Database, plan: Map<string, RowData[]>):
   }
 
   const counts: Record<string, number> = {};
-  for (const { table, columns } of selected) {
-    const names = columns.map((c) => c.name);
-    const sql = `INSERT INTO \`${table}\` (${names.map((c) => `\`${c}\``).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`;
-    const rows = plan.get(table) ?? [];
-    for (const [i, source] of rows.entries()) {
-      const row = prepareRow(table, source);
-      try {
-        await tx.execute(sql, names.map((c) => toSqlValue(row[c])));
-      } catch (err) {
-        throw new DomainError('IMPORT', `Tabella «${table}», record ${i + 1}: ${describeSqlError(err)}`);
-      }
-    }
-    counts[table] = rows.length;
+  for (const spec of selected) {
+    const rows = plan.get(spec.table) ?? [];
+    await insertRows(tx, spec, rows);
+    counts[spec.table] = rows.length;
   }
   return counts;
+}
+
+/** Inserisce righe in una tabella (id conservati), con messaggi d'errore che indicano tabella e record. */
+export async function insertRows(tx: Database, spec: ImportTable, rows: RowData[]): Promise<void> {
+  const names = spec.columns.map((c) => c.name);
+  const sql = `INSERT INTO \`${spec.table}\` (${names.map((c) => `\`${c}\``).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`;
+  for (const [i, source] of rows.entries()) {
+    const row = prepareRow(spec.table, source);
+    try {
+      await tx.execute(sql, names.map((c) => toSqlValue(row[c])));
+    } catch (err) {
+      throw new DomainError('IMPORT', `Tabella «${spec.table}», record ${i + 1}: ${describeSqlError(err)}`);
+    }
+  }
 }

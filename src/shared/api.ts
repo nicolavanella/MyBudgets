@@ -1,5 +1,6 @@
 import type { EntityKey } from './entities';
 import type {
+  AuthState, ClaimInput, LoginInput, PublicUser, RegisterInput,
   AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvFile, CsvImportResult,
   DashboardData, DatabaseCsvExport, DatabaseCsvInspection, DatabaseImportResult, DatabaseTableInfo, IncomeByYearCategory, Lookups, MysqlConnectionConfig, MysqlImportResult,
   Period, RecapRow, Row, SummaryData, WealthRow,
@@ -45,7 +46,24 @@ export interface ApiContract {
   importDatabaseCsv(files: CsvFile[], tables: string[]): Promise<DatabaseImportResult>;
 }
 
-export type ApiMethod = keyof ApiContract;
+/** Accesso e registrazione: le uniche chiamate consentite senza essere connessi. */
+export interface AuthApiContract {
+  getAuthState(): Promise<AuthState>;
+  /** Crea un nuovo utente e lo connette. */
+  register(input: RegisterInput): Promise<PublicUser>;
+  login(input: LoginInput): Promise<PublicUser>;
+  /** Imposta la password di un account che non ne ha una utilizzabile e lo connette. */
+  claimAccount(input: ClaimInput): Promise<PublicUser>;
+  logout(): Promise<void>;
+}
+
+/** L'API completa vista dall'interfaccia. */
+export type AppApi = ApiContract & AuthApiContract;
+
+export type ApiMethod = keyof AppApi;
+
+/** Messaggio dell'errore UNAUTHENTICATED: l'interfaccia lo riconosce per tornare alla pagina di accesso. */
+export const AUTH_REQUIRED_MESSAGE = 'Accesso richiesto';
 
 /** Codici di errore di dominio, propagati fino all'interfaccia. */
-export type ApiErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'IN_USE' | 'IMPORT' | 'INTERNAL';
+export type ApiErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'IN_USE' | 'IMPORT' | 'INTERNAL' | 'UNAUTHENTICATED' | 'AUTH';

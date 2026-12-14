@@ -2,6 +2,35 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.4.0] — 2026-11-10
+
+Accesso e registrazione, dati di default e installer per Windows, macOS e Linux.
+
+### Aggiunto
+- **Pagine di accesso e registrazione** (F20): registrazione con validazione immediata, accesso con nome utente o email, «Resta connesso» facoltativo, logout nell'intestazione, «Imposta password» per gli account esistenti senza password. Password con `scrypt`, errore di accesso generico, rallentamento dopo 5 tentativi falliti. Il processo principale rifiuta **qualsiasi** chiamata ai dati (e le finestre di file) senza utente connesso.
+- **Dati di default al primo avvio** (F21): 4 valute, 4 gruppi e 29 categorie dai CSV in `resources/defaults`, caricati una sola volta e mai sopra a dati già presenti.
+- **Build e installer** (F22) con electron-builder: installer **NSIS** per Windows, `.dmg` per macOS (x64 e arm64), `AppImage` e `.deb` per Linux. Comandi `dist:win`, `dist:mac`, `dist:linux`, `pack`; flusso GitHub Actions su tre sistemi con Release automatica sui tag `v*`; icona provvisoria; prova di fumo sull'app impacchettata (`test:packaged`).
+- Migrazione n. 4: tabelle `app_settings` e `auth_session`.
+- 55 nuovi test unitari/integrazione e 10 nuovi scenari end-to-end (accesso, registrazione, separazione tra utenti, account esistenti, default).
+
+### Modificato
+- L'utente corrente non è più fisso (3) ma quello connesso (F11). `MYBUDGETS_USER_ID` resta solo come accesso automatico per sviluppo e test; `config.json` non è più letto.
+- Le valute seminate prima senza tasso vengono aggiornate con i dati del file di default (nomi in inglese per GBP e USD, tassi inclusi).
+- Dopo un'importazione che elimina l'utente connesso si torna alla pagina di accesso.
+- `react`, `react-dom` e `chart.js` passano tra le dipendenze di sviluppo (sono già incluse nell'interfaccia compilata): a runtime serve solo `better-sqlite3`.
+
+### Motivazioni
+- Una vera separazione dei dati per utente richiede un accesso reale, non solo pagine di facciata.
+- Default come file CSV: modificabili senza toccare il codice e nello stesso formato dell'importazione.
+- electron-builder è lo strumento che supporta NSIS; i binari SQLite precompilati evitano ricompilazioni per ogni sistema.
+
+### Impatto
+- **Primo avvio dopo l'aggiornamento:** la pagina di accesso compare sempre. I dati esistenti dell'utente 3 restano suoi: scegliere «Imposta password per utente3» e scegliere una password. Un database vuoto parte dalla registrazione.
+- Database già in uso: i default non toccano né gruppi né categorie esistenti (restano anche eventuali duplicati); cambiano solo nomi e tassi delle valute non modificate.
+- Chi usava `MYBUDGETS_USER_ID`/`config.json` per scegliere l'utente: ora serve il login (la variabile vale solo per sviluppo/test).
+- Gli installer non sono firmati (avvisi SmartScreen/Gatekeeper). Il `.dmg` si costruisce solo su macOS/CI.
+- Non incluso: recupero password, cifratura del database, aggiornamenti automatici, «Ripristina i dati di default». Installazione NSIS e `.dmg` da provare su Windows e Mac reali (vedi SPEC §7).
+
 ## [0.3.0] — 2026-11-09
 
 Categorie per tipo, ordinamento, CSV nella pagina Spese e database in CSV.

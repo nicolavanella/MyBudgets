@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApi } from '../src/main/api';
-import { DEFAULT_USER_ID, readConfiguredUserId } from '../src/main/config';
+import { readAutologinUserId } from '../src/main/config';
 import { runMigrations } from '../src/main/db/migrate';
 import { SQLITE_MIGRATIONS } from '../src/main/db/schema';
 import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
-import { ensureUserExists, FixedUserContext, type UserContext } from '../src/main/userContext';
+import { ensureUserExists, FixedUserContext, SessionUserContext, type UserContext } from '../src/main/userContext';
 import type { ApiContract } from '../src/shared/api';
 import { createFixture, type Fixture } from './helpers';
 
@@ -108,15 +108,31 @@ describe('utente corrente (F11)', () => {
     expect(new FixedUserContext(7).getCurrentUserId()).toBe(7);
   });
 
-  it('readConfiguredUserId: env > config.json > default 3', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'mybudgets-'));
-    expect(readConfiguredUserId(dir, {})).toBe(DEFAULT_USER_ID);
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ currentUserId: 8 }));
-    expect(readConfiguredUserId(dir, {})).toBe(8);
-    expect(readConfiguredUserId(dir, { MYBUDGETS_USER_ID: '12' })).toBe(12);
-    expect(readConfiguredUserId(dir, { MYBUDGETS_USER_ID: 'abc' })).toBe(8);
-    writeFileSync(join(dir, 'config.json'), '{rotto');
-    expect(readConfiguredUserId(dir, {})).toBe(DEFAULT_USER_ID);
+  it('readAutologinUserId: solo la variabile d\'ambiente, solo se valida', () => {
+    expect(readAutologinUserId({})).toBeNull();
+    expect(readAutologinUserId({ MYBUDGETS_USER_ID: '12' })).toBe(12);
+    expect(readAutologinUserId({ MYBUDGETS_USER_ID: 'abc' })).toBeNull();
+    expect(readAutologinUserId({ MYBUDGETS_USER_ID: '-3' })).toBeNull();
+    expect(readAutologinUserId({ MYBUDGETS_USER_ID: '1.5' })).toBeNull();
+  });
+});
+
+describe('accesso richiesto (F20)', () => {
+  it('senza utente connesso OGNI metodo dei dati rifiuta con UNAUTHENTICATED', async () => {
+    const session = new SessionUserContext();
+    const locked = createApi({ db: f.db, userContext: session, appVersion: '0', dbPath: '' });
+    const names = Object.keys(locked);
+    expect(names.length).toBeGreaterThan(20);
+    for (const name of names) {
+      await expect((locked as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]({ filter: 'all', month: 1, year: 2026 }), name)
+        .rejects.toMatchObject({ code: 'UNAUTHENTICATED', message: 'Accesso richiesto' });
+    }
+    // dopo il login gli stessi metodi funzionano
+    session.setUser(f.userId);
+    expect((await locked.listEntities('account')).length).toBe(2);
+    expect((await locked.listDatabaseTables()).length).toBe(17);
+    session.clear();
+    await expect(locked.listDatabaseTables()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
   });
 });
 

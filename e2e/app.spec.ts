@@ -2,6 +2,9 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runMigrations } from '../src/main/db/migrate';
+import { SQLITE_MIGRATIONS } from '../src/main/db/schema';
+import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
 
 /**
  * Scenario completo sull'app reale: database vuoto -> anagrafiche -> conto ->
@@ -34,9 +37,22 @@ test.afterAll(async () => {
 const nav = (label: string) => page.getByTestId('nav').getByRole('button', { name: label, exact: true }).click();
 const today = new Date().toISOString().slice(0, 10);
 
-test('avvio: utente corrente 3 e database vuoto', async () => {
-  await expect(page.getByText('Utente: utente3 (ID 3)')).toBeVisible();
+/** Esegue una chiamata API direttamente (per preparare dati senza passare dai form). */
+const call = <T>(method: string, ...args: unknown[]) =>
+  page.evaluate(([m, a]) => window.mybudgets.invoke(m as string, a as unknown[]), [method, args]) as Promise<T>;
+
+
+test('avvio: utente 3 (accesso automatico) e dati di default presenti', async () => {
+  await expect(page.getByTestId('current-user')).toHaveText('Utente: utente3 (ID 3)');
   await expect(page.getByTestId('total-Uscite')).toContainText('0,00');
+  // al primo avvio ci sono già valute, 4 gruppi e 29 categorie (file in resources/defaults)
+  const l = await call<{ categoryGroups: { name: string; type: string }[]; categories: unknown[]; currencies: { code: string }[] }>('getLookups');
+  expect(l.categoryGroups.map((g) => [g.name, g.type])).toEqual(
+    expect.arrayContaining([['Income', 'INCOME'], ['Expense', 'EXPENSE'], ['Saving', 'SAVING'], ['Investment', 'INVESTMENT']]),
+  );
+  expect(l.categoryGroups).toHaveLength(4);
+  expect(l.categories).toHaveLength(29);
+  expect(l.currencies.map((c) => c.code).sort()).toEqual(['CHF', 'EUR', 'GBP', 'USD']);
 });
 
 test('creazione di gruppo, categoria e conto', async () => {
@@ -47,10 +63,10 @@ test('creazione di gruppo, categoria e conto', async () => {
   await expect(page.getByTestId('manager-categorygroup').getByText('Casa')).toBeVisible();
 
   await page.getByTestId('new-category').click();
-  await page.getByLabel('Gruppo').selectOption({ index: 1 });
+  await page.getByLabel('Gruppo').selectOption({ label: 'Casa (Generico)' });
   await page.getByLabel('Nome').fill('Affitto');
   await page.getByRole('button', { name: 'Salva' }).click();
-  await expect(page.getByTestId('manager-category').getByText('Affitto')).toBeVisible();
+  await expect(page.getByTestId('manager-category').getByRole('cell', { name: 'Affitto', exact: true })).toBeVisible();
 
   await nav('Conti');
   await page.getByTestId('new-account').click();
@@ -142,9 +158,6 @@ test('impostazioni: informazioni e sezione MySQL', async () => {
   await expect(page.getByRole('button', { name: 'Importa da MySQL' })).toBeDisabled();
 });
 
-/** Esegue una chiamata API direttamente (per preparare dati senza passare dai form). */
-const call = <T>(method: string, ...args: unknown[]) =>
-  page.evaluate(([m, a]) => window.mybudgets.invoke(m as string, a as unknown[]), [method, args]) as Promise<T>;
 
 test.describe('tabelle: leggibilità e altezza', () => {
   test.beforeAll(async () => {
@@ -509,7 +522,7 @@ test.describe('database in CSV (F18)', () => {
     await expect(page.getByTestId('db-import')).toContainText('File ignorati: appunti.csv');
     await expect(page.getByTestId('import-table-categorygroup')).toBeChecked();
     await expect(page.getByTestId('import-table-category')).toBeChecked();
-    await expect(page.getByTestId('db-import')).toContainText('42');
+    await expect(page.getByTestId('db-import')).toContainText('29');
 
     await page.getByTestId('db-import-run').click(); // la conferma viene accettata dal gestore dei dialog
     await expect(page.getByTestId('db-import-info')).toContainText('Impossibile sostituire «category»');
@@ -519,7 +532,7 @@ test.describe('database in CSV (F18)', () => {
   });
 });
 
-test.describe('con i dati reali di categorie (database vuoto)', () => {
+test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei default)', () => {
   let app2: ElectronApplication;
   let page2: Page;
 
@@ -547,7 +560,7 @@ test.describe('con i dati reali di categorie (database vuoto)', () => {
     await nav2('Impostazioni');
     await page2.getByTestId('db-import-choose').click();
     await page2.getByTestId('db-import-run').click();
-    await expect(page2.getByTestId('db-import-info')).toContainText('Importazione completata: 46 righe in 2 tabelle');
+    await expect(page2.getByTestId('db-import-info')).toContainText('Importazione completata: 33 righe in 2 tabelle');
 
     await nav2('Anagrafiche');
     const groups = page2.getByTestId('manager-categorygroup');
@@ -564,10 +577,232 @@ test.describe('con i dati reali di categorie (database vuoto)', () => {
       return opts.filter((o) => o.includes('›'));
     };
     const spese = await countOptions('new-expense');
-    expect(spese).toHaveLength(25);
+    expect(spese).toHaveLength(18);
     expect(spese.every((o) => o.startsWith('Expense ›'))).toBe(true);
-    expect(await countOptions('new-income')).toHaveLength(6);
-    expect(await countOptions('new-saving')).toHaveLength(5);
-    expect(await countOptions('new-investment')).toHaveLength(6);
+    expect(await countOptions('new-income')).toHaveLength(4);
+    expect(await countOptions('new-saving')).toHaveLength(3);
+    expect(await countOptions('new-investment')).toHaveLength(4);
+  });
+});
+
+
+// ───────────────────────── Accesso e registrazione (F20) ─────────────────────────
+
+/** Avvia una nuova istanza dell'app con cartelle dati proprie; senza `autologin` si passa dalla pagina di accesso. */
+async function launchApp(dir: string, opts: { autologin?: boolean; dbFile?: string } = {}) {
+  const args = ['.', `--user-data-dir=${join(dir, 'userdata')}`];
+  if (process.platform === 'linux') args.unshift('--no-sandbox');
+  const instance = await electron.launch({
+    args,
+    env: { ...process.env, MYBUDGETS_DB: opts.dbFile ?? join(dir, 'app.sqlite'), MYBUDGETS_USER_ID: opts.autologin ? '3' : '' },
+  });
+  const win = await instance.firstWindow();
+  win.on('dialog', (d) => void d.accept());
+  await win.waitForSelector('[data-testid="auth-page"], [data-testid="nav"]');
+  return { instance, win };
+}
+
+const callOn = <T>(win: Page, method: string, ...args: unknown[]) =>
+  win.evaluate(([m, a]) => window.mybudgets.invoke(m as string, a as unknown[]), [method, args]) as Promise<T>;
+
+async function register(win: Page, u: { username: string; fullname: string; email: string; password: string; confirm?: string }) {
+  await win.getByTestId('register-username').fill(u.username);
+  await win.getByTestId('register-fullname').fill(u.fullname);
+  await win.getByTestId('register-email').fill(u.email);
+  await win.getByTestId('register-password').fill(u.password);
+  await win.getByTestId('register-confirm').fill(u.confirm ?? u.password);
+  await win.getByTestId('register-submit').click();
+}
+
+test.describe('accesso, registrazione e separazione dei dati', () => {
+  test.describe.configure({ mode: 'serial' });
+  let dir: string;
+  let inst: ElectronApplication;
+  let win: Page;
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'mybudgets-auth-'));
+    ({ instance: inst, win } = await launchApp(dir));
+  });
+  test.afterAll(async () => {
+    await inst.close();
+  });
+
+  test('primo avvio senza utenti: si parte dalla registrazione del primo account', async () => {
+    await expect(win.getByTestId('auth-page')).toBeVisible();
+    await expect(win.getByTestId('nav')).toHaveCount(0); // l'app non è accessibile
+    await expect(win.getByTestId('register-form')).toBeVisible();
+    await expect(win.getByTestId('register-form')).toContainText('diventerà l\'amministratore');
+  });
+
+  test('senza accesso le chiamate ai dati vengono rifiutate dal processo principale', async () => {
+    for (const [method, args] of [['listEntities', ['account']], ['getLookups', []], ['listDatabaseTables', []], ['exportDatabaseCsv', [['user']]]] as const) {
+      const message = await win.evaluate(
+        async ([m, a]) => window.mybudgets.invoke(m as string, a as unknown[]).then(() => 'ACCETTATA', (e: Error) => e.message),
+        [method, args],
+      );
+      expect(message, method).toBe('Accesso richiesto');
+    }
+  });
+
+  test('registrazione: errori di validazione mostrati sotto ai campi, nessun account creato', async () => {
+    await register(win, { username: 'ab', fullname: '', email: 'non-una-email', password: 'corta', confirm: 'altra' });
+    const form = win.getByTestId('register-form');
+    await expect(form).toContainText('Il nome utente deve avere da 3 a 50 caratteri');
+    await expect(form).toContainText('Inserisci il nome completo');
+    await expect(form).toContainText('Email non valida');
+    await expect(form).toContainText('almeno 8 caratteri');
+    await expect(win.getByTestId('nav')).toHaveCount(0);
+
+    await win.getByTestId('register-username').fill('mario');
+    await win.getByTestId('register-fullname').fill('Mario Rossi');
+    await win.getByTestId('register-email').fill('mario@esempio.it');
+    await win.getByTestId('register-password').fill('Segreta123');
+    await win.getByTestId('register-confirm').fill('Diversa123');
+    await win.getByTestId('register-submit').click();
+    await expect(form).toContainText('Le due password non coincidono');
+  });
+
+  test('registrazione valida: si entra, i default ci sono e l\'account è amministratore', async () => {
+    await win.getByTestId('register-confirm').fill('Segreta123');
+    await win.getByTestId('register-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('mario');
+    await win.getByTestId('nav').getByRole('button', { name: 'Anagrafiche', exact: true }).click();
+    await expect(win.getByTestId('manager-categorygroup')).toContainText('Income');
+    await expect(win.getByTestId('manager-categorygroup')).toContainText('Investimento');
+    const state = await callOn<{ user: { role: string } }>(win, 'getAuthState');
+    expect(state.user.role).toBe('admin');
+  });
+
+  test('crea dati di Mario, poi esce', async () => {
+    const acc = await callOn<{ id: number }>(win, 'createEntity', 'account', { name: 'Conto di Mario', currency: 'EUR', start_amount: 100 });
+    const l = await callOn<{ categories: { id: number; groupName: string }[] }>(win, 'getLookups');
+    const cat = l.categories.find((c) => c.groupName === 'Expense')!;
+    await callOn(win, 'createEntity', 'expense', { date: today, name: 'Spesa di Mario', categoryID: cat.id, accountID: acc.id, amount: 12, currency: 'EUR' });
+    await win.getByTestId('logout-button').click();
+    await expect(win.getByTestId('auth-page')).toBeVisible();
+    await expect(win.getByTestId('nav')).toHaveCount(0);
+    // dopo il logout l'API è di nuovo chiusa
+    const msg = await win.evaluate(() => window.mybudgets.invoke('listEntities', ['expense']).then(() => 'ACCETTATA', (e: Error) => e.message));
+    expect(msg).toBe('Accesso richiesto');
+  });
+
+  test('accesso: password errata → errore generico; poi con email e password giusta si rivedono i dati', async () => {
+    await expect(win.getByTestId('login-form')).toBeVisible(); // ora che esistono utenti si parte dall'accesso
+    await win.getByTestId('login-identifier').fill('mario');
+    await win.getByTestId('login-password').fill('Sbagliata1');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('auth-error')).toHaveText('Nome utente o password non corretti');
+    await win.getByTestId('login-identifier').fill('nessuno');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('auth-error')).toHaveText('Nome utente o password non corretti'); // stesso messaggio
+
+    await win.getByTestId('login-identifier').fill('MARIO@esempio.it');
+    await win.getByTestId('login-password').fill('Segreta123');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('mario');
+    await win.getByTestId('nav').getByRole('button', { name: 'Spese', exact: true }).click();
+    await expect(win.getByTestId('manager-expense')).toContainText('Spesa di Mario');
+  });
+
+  test('un secondo utente non vede i dati del primo e non può registrare lo stesso nome', async () => {
+    await win.getByTestId('logout-button').click();
+    await win.getByTestId('auth-tab-register').click();
+    await register(win, { username: 'MARIO', fullname: 'Altro Mario', email: 'altro@esempio.it', password: 'Segreta123' });
+    await expect(win.getByTestId('register-form')).toContainText('Nome utente già in uso');
+    await win.getByTestId('register-username').fill('luigi');
+    await win.getByTestId('register-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('luigi');
+    expect((await callOn<{ user: { role: string } }>(win, 'getAuthState')).user.role).toBe('user');
+
+    for (const label of ['Spese', 'Conti']) {
+      await win.getByTestId('nav').getByRole('button', { name: label, exact: true }).click();
+      await expect(win.getByTestId(label === 'Spese' ? 'manager-expense' : 'manager-account')).not.toContainText('di Mario');
+      await expect(win.getByTestId(label === 'Spese' ? 'manager-expense' : 'manager-account')).toContainText('Nessun elemento');
+    }
+    // le categorie, invece, sono comuni a tutti
+    expect((await callOn<{ categories: unknown[] }>(win, 'getLookups')).categories).toHaveLength(29);
+    await win.getByTestId('logout-button').click();
+  });
+
+  test('«Resta connesso»: se il sistema lo permette, al riavvio si rientra senza password', async () => {
+    const remember = win.getByTestId('login-remember');
+    if (await remember.isDisabled()) {
+      // Es. Linux senza portachiavi: la funzione è disattivata e lo dice
+      await expect(win.getByTestId('login-form')).toContainText('non disponibile');
+      return;
+    }
+    await win.getByTestId('login-identifier').fill('mario');
+    await win.getByTestId('login-password').fill('Segreta123');
+    await remember.check();
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('mario');
+
+    await inst.close();
+    ({ instance: inst, win } = await launchApp(dir)); // stesse cartelle dati: «riavvio»
+    await expect(win.getByTestId('current-user')).toContainText('mario');
+    await win.getByTestId('logout-button').click();
+    await inst.close();
+    ({ instance: inst, win } = await launchApp(dir));
+    await expect(win.getByTestId('auth-page')).toBeVisible(); // dopo l'uscita non si ricorda più
+  });
+});
+
+test.describe('account esistenti senza password (database di una versione precedente)', () => {
+  let dir: string;
+  let inst: ElectronApplication;
+  let win: Page;
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'mybudgets-legacy-'));
+    // Prepara un database «0.3.0»: utente 3 senza password, con un conto e una spesa
+    const dbFile = join(dir, 'legacy.sqlite');
+    const db = SqliteDatabase.open(dbFile);
+    await runMigrations(db, SQLITE_MIGRATIONS);
+    await db.execute("INSERT INTO `user` (`id`,`username`,`fullname`,`email`,`password`,`role`) VALUES (3,'utente3','Utente locale','utente3@localhost','','admin')");
+    await db.execute("INSERT INTO `categorygroup` (`id`,`name`,`type`) VALUES (1,'Storico','EXPENSE')");
+    await db.execute("INSERT INTO `category` (`id`,`groupID`,`name`) VALUES (1,1,'Vecchia categoria')");
+    await db.execute("INSERT INTO `account` (`id`,`userID`,`name`,`currency`) VALUES (1,3,'Conto storico','EUR')");
+    await db.execute("INSERT INTO `expense` (`userID`,`categoryID`,`accountID`,`name`,`date`,`amount`,`currency`) VALUES (3,1,1,'Spesa storica',?,5,'EUR')", [today]);
+    await db.close();
+    ({ instance: inst, win } = await launchApp(dir, { dbFile }));
+  });
+  test.afterAll(async () => {
+    await inst.close();
+  });
+
+  test('il login propone di impostare la password e i dati restano dell\'account', async () => {
+    await expect(win.getByTestId('login-form')).toBeVisible();
+    await expect(win.getByTestId('claim-list')).toContainText('utente3');
+
+    // tentare di entrare senza password spiega cosa fare
+    await win.getByTestId('login-identifier').fill('utente3');
+    await win.getByTestId('login-password').fill('qualcosa123');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('auth-error')).toContainText('Imposta password');
+
+    await win.getByTestId('claim-utente3').click();
+    await win.getByTestId('claim-password').fill('Nuova1234');
+    await win.getByTestId('claim-confirm').fill('Altra12345');
+    await win.getByTestId('claim-submit').click();
+    await expect(win.getByTestId('auth-error')).toContainText('non coincidono');
+
+    await win.getByTestId('claim-confirm').fill('Nuova1234');
+    await win.getByTestId('claim-submit').click();
+    await expect(win.getByTestId('current-user')).toHaveText('Utente: utente3 (ID 3)');
+    await win.getByTestId('nav').getByRole('button', { name: 'Spese', exact: true }).click();
+    await expect(win.getByTestId('manager-expense')).toContainText('Spesa storica');
+
+    await win.getByTestId('logout-button').click();
+    await expect(win.getByTestId('claim-list')).toHaveCount(0); // non più reclamabile
+    await win.getByTestId('login-identifier').fill('utente3');
+    await win.getByTestId('login-password').fill('Nuova1234');
+    await win.getByTestId('login-submit').click();
+    await expect(win.getByTestId('current-user')).toContainText('utente3');
+  });
+
+  test('i dati di default non si sovrappongono a categorie già presenti', async () => {
+    const l = await callOn<{ categoryGroups: { name: string }[] }>(win, 'getLookups');
+    expect(l.categoryGroups.map((g) => g.name)).toEqual(['Storico']);
   });
 });

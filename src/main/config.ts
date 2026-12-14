@@ -1,31 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-export const DEFAULT_USER_ID = 3;
-
 /**
- * Determina l'utente corrente da (in ordine di priorità):
- *  1. variabile d'ambiente MYBUDGETS_USER_ID;
- *  2. file `config.json` nella cartella dati dell'app ({ "currentUserId": 3 });
- *  3. valore di default (3, come nell'app PHP).
+ * Accesso automatico per SVILUPPO e TEST: se la variabile d'ambiente
+ * MYBUDGETS_USER_ID contiene un id valido, l'app si avvia già connessa con
+ * quell'utente (creandolo se manca) e salta la pagina di accesso.
+ * In uso normale la variabile non c'è e si passa dal login.
+ * (Dalla 0.4.0 non si legge più `config.json`.)
  */
-export function readConfiguredUserId(
-  userDataDir: string,
-  env: Record<string, string | undefined> = process.env,
-): number {
-  const fromEnv = Number(env.MYBUDGETS_USER_ID);
-  if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv;
-
-  const file = join(userDataDir, 'config.json');
-  if (existsSync(file)) {
-    try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8')) as { currentUserId?: unknown };
-      if (Number.isInteger(parsed.currentUserId) && (parsed.currentUserId as number) > 0) {
-        return parsed.currentUserId as number;
-      }
-    } catch {
-      /* file illeggibile: si usa il default */
-    }
-  }
-  return DEFAULT_USER_ID;
+export function readAutologinUserId(env: Record<string, string | undefined> = process.env): number | null {
+  const id = Number(env.MYBUDGETS_USER_ID);
+  return Number.isInteger(id) && id > 0 ? id : null;
 }

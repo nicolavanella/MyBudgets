@@ -274,6 +274,23 @@ export const SQLITE_MIGRATIONS: Migration[] = [
          ELSE 'ANY' END`,
     ],
   },
+  {
+    version: 4,
+    name: 'impostazioni applicazione e sessioni "Resta connesso"',
+    statements: [
+      // Chiave/valore per i marcatori interni (es. dati di default già caricati).
+      'CREATE TABLE `app_settings` (`key` TEXT PRIMARY KEY, `value` TEXT, `updatedAt` TEXT DEFAULT CURRENT_TIMESTAMP)',
+      // Sessioni ricordate: il token vero sta cifrato sul computer, qui solo il suo hash SHA-256.
+      `CREATE TABLE \`auth_session\` (
+        \`id\` INTEGER PRIMARY KEY AUTOINCREMENT,
+        \`userID\` INTEGER NOT NULL REFERENCES \`user\`(\`id\`) ON DELETE CASCADE,
+        \`tokenHash\` TEXT NOT NULL UNIQUE,
+        \`createdAt\` TEXT DEFAULT CURRENT_TIMESTAMP,
+        \`lastUsedAt\` TEXT DEFAULT CURRENT_TIMESTAMP
+      )`,
+      'CREATE INDEX `idx_auth_session_user` ON `auth_session`(`userID`)',
+    ],
+  },
 ];
 
 export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';

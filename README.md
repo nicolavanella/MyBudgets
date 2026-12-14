@@ -24,13 +24,33 @@ Home, Entrate, Spese, Risparmi, Investimenti, Conti (con movimenti e trasferimen
 - **Impostazioni → Esporta/Importa database (CSV)**: un file CSV per tabella in una cartella, con scelta delle tabelle.
 - Le tabelle mostrano al massimo 10 righe, poi scorrono.
 
+## Accesso
+Al primo avvio con database vuoto si parte dalla **registrazione**: il primo account diventa amministratore.
+Dopo si entra con nome utente (o email) e password; «Resta connesso» ricorda l'accesso per 30 giorni (se il sistema permette di cifrarlo).
+Se aggiorni da una versione precedente, i dati dell'utente 3 compaiono in «Account esistenti senza password»: imposta una password e restano tuoi.
+Ogni utente vede solo i propri dati; gruppi, categorie e valute sono condivisi. Il login non cifra il file del database.
+
+## Dati di default
+Al primo avvio (e solo allora) vengono caricati valute, gruppi e categorie da `resources/defaults/*.csv` (stesso formato dell'importazione del database), senza toccare dati già presenti.
+
 ## Configurazione
-| Variabile / file | Effetto |
+| Variabile | Effetto |
 |---|---|
-| `MYBUDGETS_USER_ID` | utente corrente (priorità massima) |
-| `config.json` nella cartella dati: `{ "currentUserId": 3 }` | utente corrente |
 | `MYBUDGETS_DB` | percorso alternativo del file SQLite |
-Default: utente 3 (come nell'app PHP).
+| `MYBUDGETS_USER_ID` | **solo sviluppo/test**: avvia l'app già connessa come questo utente (lo crea se manca) |
+
+## Installer
+```bash
+npm run dist:win     # installer NSIS (.exe)        - da Windows (da Linux serve Wine)
+npm run dist:mac     # .dmg (x64 e arm64)           - solo da macOS
+npm run dist:linux   # AppImage e .deb (x64)        - da Linux
+npm run pack         # solo cartella non impacchettata, per provare
+```
+I file escono in `release/`. Senza certificati i pacchetti **non sono firmati** (Windows mostra SmartScreen, macOS chiede l'approvazione manuale);
+per firmare imposta `CSC_LINK`/`CSC_KEY_PASSWORD` (e per il Mac le variabili `APPLE_*`) e avvia con `SIGN=1`.
+Il flusso `.github/workflows/build.yml` costruisce i tre pacchetti su GitHub (artefatti ad ogni push, Release sui tag `v*`).
+Prima di distribuire: sostituisci l'icona (`build/icon.png`, almeno 512×512), `appId`, autore/email e `homepage` in `package.json`.
+Prova di fumo sul pacchetto: `MYBUDGETS_PACKAGED=release/linux-unpacked/mybudgets xvfb-run -a npm run test:packaged`.
 
 ## Sviluppo
 ```bash

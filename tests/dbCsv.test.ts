@@ -120,18 +120,17 @@ describe('importazione dei CSV (F18)', () => {
     const target = await emptyDb();
     const files = [fixture('categorygroup.csv'), fixture('category.csv')];
     const inspected = inspectDatabaseCsv(files);
-    expect(inspected.tables.map((t) => [t.table, t.rows, t.errors])).toEqual([['categorygroup', 4, []], ['category', 42, []]]);
+    expect(inspected.tables.map((t) => [t.table, t.rows, t.errors])).toEqual([['categorygroup', 4, []], ['category', 29, []]]);
 
     const res = await importDatabaseCsv(target, files, ['categorygroup', 'category']);
-    expect(res.tables).toEqual({ categorygroup: 4, category: 42 });
+    expect(res.tables).toEqual({ categorygroup: 4, category: 29 });
     const groups = await target.query<{ id: number; name: string; type: string }>('SELECT id, name, type FROM categorygroup ORDER BY id');
     expect(groups.map((g) => [g.id, g.name, g.type])).toEqual([
       [1, 'Income', 'INCOME'], [2, 'Expense', 'EXPENSE'], [3, 'Saving', 'SAVING'], [4, 'Investment', 'INVESTMENT'],
     ]);
     // gli id sono conservati e i caratteri speciali arrivano integri
-    const vincite = await target.queryOne<{ groupID: number; description: string; icon: string; priority: number }>('SELECT * FROM category WHERE id = 4');
-    expect(vincite).toMatchObject({ groupID: 1, description: 'Vincite, premi', icon: '🌼', priority: 3 });
-    expect((await target.query('SELECT * FROM category WHERE description IS NULL')).length).toBeGreaterThan(0);
+    const stipendio = await target.queryOne<{ groupID: number; name: string; description: string; icon: string; keywords: string }>('SELECT * FROM category WHERE id = 1');
+    expect(stipendio).toMatchObject({ groupID: 1, name: 'Stipendio', description: 'Entrata principale', icon: '💶', keywords: 'stipendio,lavoro' });
   });
 
   it('round-trip: esporto tutto e reimporto in un database vuoto ottenendo gli stessi dati', async () => {
@@ -227,7 +226,7 @@ describe('importazione dei CSV (F18)', () => {
     ]);
     expect(res.ignored).toEqual(['appunti.csv']);
     expect(res.tables.map((t) => t.table)).toEqual(['category', 'account']); // ordine di dipendenza
-    expect(res.tables[0]).toMatchObject({ rows: 42, errors: [] });
+    expect(res.tables[0]).toMatchObject({ rows: 29, errors: [] });
     expect(res.tables[1].errors[0]).toMatch(/colonne non riconosciute/);
   });
 });
