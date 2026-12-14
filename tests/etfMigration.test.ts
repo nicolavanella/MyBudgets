@@ -102,7 +102,7 @@ describe('migrazione 5: ETF per utente, etf_price con ticker opzionale, etf_pric
   it('elimina la tabella duplicata etf_prices (anche con dati) e la migrazione è idempotente', async () => {
     const db = await legacyDb();
     await db.execute("INSERT INTO `etf_prices` (`isin`,`last_price`,`last_price_date`) VALUES ('IE00B4L5Y983', 99, '2026-11-01')");
-    expect(await runMigrations(db, SQLITE_MIGRATIONS)).toEqual([5, 6, 7]);
+    expect(await runMigrations(db, SQLITE_MIGRATIONS)).toEqual([5, 6, 7, 8]);
     const names = (await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'")).map((r) => r.name);
     expect(names).not.toContain('etf_prices');
     expect(names).toEqual(expect.arrayContaining(['etf', 'etf_price']));

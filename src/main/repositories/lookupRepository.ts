@@ -8,7 +8,7 @@ export class LookupRepository {
   async getAll(userId: number): Promise<Lookups> {
     const [accounts, categories, categoryGroups, payers, currencies] = await Promise.all([
       this.db.query<Lookups['accounts'][number]>(
-        'SELECT `id`, `name`, `currency`, `isDefaultIncome`, `isDefaultExpense`, `isDefaultSaving`, `isDefaultInvestment` FROM `account` WHERE `userID` = ? ORDER BY `name`',
+        'SELECT `id`, `name`, `currency`, `isDefaultIncome`, `isDefaultExpense`, `isDefaultSaving`, `isDefaultInvestment`, `useForIncome`, `useForExpense`, `useForSaving`, `useForInvestment` FROM `account` WHERE `userID` = ? ORDER BY `name`',
         [userId],
       ),
       this.db.query<Lookups['categories'][number]>(

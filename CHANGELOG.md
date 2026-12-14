@@ -2,6 +2,25 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.10.0] — 2026-12-12
+
+### Aggiunto
+- **Sezione Analisi** (F37), dopo Anagrafiche: casella per query SQL di sola lettura, tabella dei risultati, **Esporta CSV**, **Salva query** e **Carica query** (tabella `saved_query`). La query vede tutto il database, anche i dati degli altri utenti: scelta esplicita.
+- **Grafici in Risparmi** (F38): torta per nome o per conto e barre a coppie per anno (risparmiato nell'anno e totale con gli anni precedenti).
+- **Tipologie dei conti** (F39): per ogni conto, Entrate/Spese/Risparmi/Investimenti come *Non usato / Usato / Predefinito*; nei form «Nuova voce» compaiono solo i conti della tipologia. Colonna **Tipologie** nella tabella Conti.
+- Migrazione 8: colonne `useFor…` dei conti e tabella `saved_query`. Il database in CSV passa da 18 a 19 tabelle.
+- Nuovi test: Analisi (sola lettura, limite righe, query salvate), grafici Risparmi, tipologie dei conti ed end-to-end delle nuove funzioni.
+
+### Modificato
+- **Impostazioni a schede** (F40): Info, Backup automatico, Esporta/Importa database (CSV), Database MySQL.
+- Nel form del Conto i quattro predefiniti sono ora la sezione Tipologia (menu a tre stati).
+
+### Motivazioni
+- Esplorare i propri dati con query, vedere l'andamento dei risparmi e tenere i menu dei conti ordinati per tipo di voce; impostazioni più ordinate.
+
+### Impatto
+- Migrazione automatica all'avvio (versione 8): i conti esistenti restano usabili per tutte le tipologie e nulla sparisce dai form. Esportazioni/importazioni CSV e MySQL precedenti restano compatibili. **Attenzione**: la sezione Analisi consente a ogni utente di leggere anche i dati altrui e la tabella `user` (con gli hash delle password).
+
 ## [0.9.0] — 2026-12-11
 
 ### Aggiunto

@@ -123,7 +123,7 @@ describe('migrazione 6 su un database esistente', () => {
     await runMigrations(db, SQLITE_MIGRATIONS.filter((m) => m.version < 6));
     await db.execute("INSERT INTO `user` (`id`,`username`,`fullname`,`email`,`password`,`role`) VALUES (3,'m','m','m@t.it','x','user')");
     await db.execute("INSERT INTO `account` (`userID`,`name`,`currency`,`start_amount`) VALUES (3,'Vecchio','EUR',10)");
-    expect(await runMigrations(db, SQLITE_MIGRATIONS)).toEqual([6, 7]);
+    expect(await runMigrations(db, SQLITE_MIGRATIONS)).toEqual([6, 7, 8]);
     expect(await db.queryOne('SELECT `name`,`start_amount`,`isDefaultIncome`,`isDefaultExpense`,`isDefaultSaving`,`isDefaultInvestment` FROM `account`')).toEqual({ name: 'Vecchio', start_amount: 10, isDefaultIncome: 0, isDefaultExpense: 0, isDefaultSaving: 0, isDefaultInvestment: 0 });
     const names = (await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'")).map((r) => r.name);
     expect(names).toEqual(expect.arrayContaining(['crypto', 'crypto_price']));

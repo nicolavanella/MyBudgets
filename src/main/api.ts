@@ -14,7 +14,9 @@ import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseT
 import { exportEntityCsv } from './services/entityCsvExport';
 import { CryptoService } from './crypto/service';
 import { EtfService } from './etf/service';
+import { AnalysisService } from './services/analysis';
 import { ColumnPreferences } from './services/columnPreferences';
+import { buildSavingsCharts } from './services/savingsCharts';
 import { getEntrySuggestions } from './services/suggestions';
 import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
@@ -80,6 +82,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const lookups = new LookupRepository(db);
   const etf = new EtfService(db, { now, fetchFn: deps.fetchFn });
   const columnPrefs = new ColumnPreferences(db);
+  const analysis = new AnalysisService(db, now);
   const crypto = new CryptoService(db, { now, fetchFn: deps.fetchFn });
   const needBackup = () => {
     if (!deps.backup) throw validationError('Backup non disponibile');
@@ -107,6 +110,22 @@ export function createApi(deps: ApiDependencies): ApiContract {
       if (kind !== 'expense' && kind !== 'income') throw validationError('Tipo di voce non valido');
       return getEntrySuggestions(db, uid(), kind);
     },
+
+    getSavingsCharts: async (period, search) => {
+      const all = await crud.list('saving', uid());
+      const terms = parseSearchTerms(search);
+      const l = await lookups.getAll(uid());
+      let shown = period ? await crud.list('saving', uid(), assertPeriod(period)) : all;
+      if (terms.length > 0) shown = filterEntityRows('saving', shown, l, terms);
+      return buildSavingsCharts(shown, all, new Map(l.accounts.map((a) => [a.id, a.name])));
+    },
+
+    runAnalysisQuery: async (sql) => analysis.run(sql),
+    exportAnalysisCsv: async (sql) => analysis.exportCsv(sql),
+    getAnalysisSchema: async () => analysis.schema(),
+    listSavedQueries: async () => analysis.listSaved(uid()),
+    saveQuery: async (name, sql) => analysis.save(uid(), name, sql),
+    deleteSavedQuery: async (id) => analysis.deleteSaved(uid(), Number(id)),
 
     getColumnPreferences: async (section) => columnPrefs.get(uid(), section),
     saveColumnPreferences: async (section, hidden) => columnPrefs.save(uid(), section, hidden),

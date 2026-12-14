@@ -26,10 +26,14 @@ export function prepareRow(table: string, row: RowData): RowData {
   if (table === 'account') {
     // Colonne aggiunte dopo (conto predefinito): sorgenti e CSV precedenti non le hanno → nessun predefinito.
     const flag = (v: unknown) => (Number(v) === 1 ? 1 : 0);
+    const use = (v: unknown) => (v === undefined || v === null || v === '' ? 1 : flag(v));
     return {
       ...row,
       isDefaultIncome: flag(row.isDefaultIncome), isDefaultExpense: flag(row.isDefaultExpense),
       isDefaultSaving: flag(row.isDefaultSaving), isDefaultInvestment: flag(row.isDefaultInvestment),
+      // Tipologie (0.10.0): in sorgenti precedenti mancano → il conto resta utilizzabile per tutte.
+      useForIncome: use(row.useForIncome), useForExpense: use(row.useForExpense),
+      useForSaving: use(row.useForSaving), useForInvestment: use(row.useForInvestment),
     };
   }
   return row;

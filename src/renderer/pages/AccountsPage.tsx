@@ -9,6 +9,13 @@ const KIND_LABEL = {
   income: 'Entrata', expense: 'Spesa', transferIn: 'Trasferimento in entrata', transferOut: 'Trasferimento in uscita',
 } as const;
 
+/** Tipologie abilitate di un conto, per la tabella (es. «Entrate, Spese»). */
+const TYPE_COLUMNS = [['useForIncome', 'Entrate'], ['useForExpense', 'Spese'], ['useForSaving', 'Risparmi'], ['useForInvestment', 'Investimenti']] as const;
+const typesLabel = (row: Record<string, unknown>) => {
+  const on = TYPE_COLUMNS.filter(([key]) => Number(row[key]) === 1).map(([, label]) => label);
+  return on.length === 0 ? '—' : on.length === TYPE_COLUMNS.length ? 'Tutte' : on.join(', ');
+};
+
 export function AccountsPage({ lookups, onLookupsChanged }: { lookups: Lookups; onLookupsChanged: () => void }) {
   const [selected, setSelected] = useState<{ id: number; name: string; currency: string } | null>(null);
   const [version, setVersion] = useState(0);
@@ -30,6 +37,11 @@ export function AccountsPage({ lookups, onLookupsChanged }: { lookups: Lookups; 
         exportable
         loadRows={() => api.getAccountsWithBalance() as never}
         extraColumns={[{
+          key: 'types',
+          label: 'Tipologie',
+          sortValue: (row) => typesLabel(row),
+          render: (row) => <span data-testid={`types-${row.id}`}>{typesLabel(row)}</span>,
+        }, {
           key: 'currentAmount',
           label: 'Saldo attuale',
           sortValue: (row) => Number(row.currentAmount),

@@ -1,5 +1,6 @@
 import type { EntityKey } from './entities';
 import type {
+  AnalysisResult, AnalysisSchemaTable, SavedQuery, SavingsCharts,
   CryptoOperation, CryptoOperationInput, CryptoOverview, CryptoPriceFetchRow, CryptoPriceSaveInput, EntrySuggestions,
   EtfOperation, EtfOperationInput, EtfOverview, EtfPriceFetchRow, EtfPriceSaveInput,
   AuthState, BackupLastRun, BackupSettings, ChangePasswordInput, ClaimInput, LoginInput, ProfileInput, PublicUser, RegisterInput,
@@ -29,6 +30,20 @@ export interface ApiContract {
   getColumnPreferences(section: string): Promise<string[] | null>;
   /** Salva le colonne nascoste di una sezione; `null` ripristina i predefiniti. */
   saveColumnPreferences(section: string, hidden: string[] | null): Promise<void>;
+
+  /** Dati dei grafici di Risparmi: torte (per nome, per conto) dalle voci filtrate, barre per anno da tutte. */
+  getSavingsCharts(period?: Period, search?: string): Promise<SavingsCharts>;
+
+  /** Analisi: esegue una query SQL di SOLA LETTURA sul database (vede i dati di tutti gli utenti). */
+  runAnalysisQuery(sql: string): Promise<AnalysisResult>;
+  /** Analisi: esporta in CSV i risultati della query (fino a 100.000 righe). */
+  exportAnalysisCsv(sql: string): Promise<CsvExportResult>;
+  /** Analisi: tabelle e colonne del database. */
+  getAnalysisSchema(): Promise<AnalysisSchemaTable[]>;
+  listSavedQueries(): Promise<SavedQuery[]>;
+  /** Salva la query con un nome (stesso nome = sostituisce). */
+  saveQuery(name: string, sql: string): Promise<SavedQuery>;
+  deleteSavedQuery(id: number): Promise<void>;
 
   getDashboard(period: Period): Promise<DashboardData>;
   getAccountsWithBalance(): Promise<AccountWithBalance[]>;

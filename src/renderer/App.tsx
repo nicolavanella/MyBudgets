@@ -6,6 +6,7 @@ import { api, AUTH_REQUIRED_EVENT } from './lib/api';
 import { useAsync } from './lib/useAsync';
 import { AccountsPage } from './pages/AccountsPage';
 import { AuthPage } from './pages/AuthPage';
+import { AnalysisPage } from './pages/AnalysisPage';
 import { CryptoPage } from './pages/CryptoPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EtfPage } from './pages/EtfPage';
@@ -27,9 +28,10 @@ const NAV: NavItem[] = [
   { id: 'recap', label: 'Recap' },
   { id: 'wealth', label: 'Patrimonio' },
   { id: 'registry', label: 'Anagrafiche' },
+  { id: 'analysis', label: 'Analisi' },
   { id: 'settings', label: 'Impostazioni' },
 ];
-type PageId = 'home' | 'income' | 'expense' | 'saving' | 'investment' | 'etf' | 'crypto' | 'accounts' | 'recap' | 'wealth' | 'registry' | 'settings';
+type PageId = 'home' | 'income' | 'expense' | 'saving' | 'investment' | 'etf' | 'crypto' | 'accounts' | 'recap' | 'wealth' | 'registry' | 'analysis' | 'settings';
 
 /**
  * Radice dell'app: finché non si è connessi mostra la pagina di accesso/registrazione;
@@ -91,6 +93,7 @@ function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: b
           {page === 'investment' && <MovementsPage kind="investment" lookups={l} />}
           {page === 'etf' && <EtfPage />}
           {page === 'crypto' && <CryptoPage />}
+          {page === 'analysis' && <AnalysisPage />}
           {page === 'accounts' && <AccountsPage lookups={l} onLookupsChanged={lookups.reload} />}
           {page === 'recap' && <RecapPage lookups={l} />}
           {page === 'wealth' && <WealthPage />}

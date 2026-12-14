@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type {
   BackupSettings, CsvFile, DatabaseCsvInspection, DatabaseImportResult, MysqlConnectionConfig, MysqlImportResult,
 } from '../../shared/types';
@@ -6,36 +6,88 @@ import { api, errorMessage, files } from '../lib/api';
 import { formatDateTimeUtc, formatSize } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 
+type TabId = 'info' | 'backup' | 'csv' | 'mysql';
+
+const TABS: { id: TabId; label: string; adminOnly: boolean; note?: string }[] = [
+  { id: 'info', label: 'Info', adminOnly: false },
+  { id: 'backup', label: 'Backup automatico', adminOnly: true, note: 'Il backup riguarda i dati di tutti gli utenti ed è riservato agli amministratori.' },
+  { id: 'csv', label: 'Esporta/Importa database (CSV)', adminOnly: true, note: "L'esportazione e l'importazione del database riguardano i dati di tutti gli utenti e sono riservate agli amministratori." },
+  { id: 'mysql', label: 'Database MySQL', adminOnly: true, note: "L'importazione da MySQL riguarda i dati di tutti gli utenti ed è riservata agli amministratori." },
+];
+
+/**
+ * Impostazioni divise in schede: Info, Backup automatico, Esporta/Importa database (CSV), Database MySQL.
+ * Le schede sul database sono riservate agli amministratori (agli altri mostrano una nota). I pannelli restano
+ * montati e si nascondono soltanto: cambiando scheda non si perde ciò che si stava facendo (es. un'anteprima di importazione).
+ */
 export function SettingsPage({ onDataChanged, dataVersion, isAdmin }: { onDataChanged: () => void; dataVersion: number; isAdmin: boolean }) {
   const info = useAsync(() => api.appInfo(), [dataVersion]);
+  const [tab, setTab] = useState<TabId>('info');
+
+  // Frecce sinistra/destra spostano la selezione tra le schede (come da convenzione dei tab).
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const i = TABS.findIndex((t) => t.id === tab);
+    const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    setTab(next.id);
+    document.getElementById(`settings-tab-${next.id}`)?.focus();
+  };
+
+  const panel = (id: TabId, children: ReactNode) => {
+    const def = TABS.find((t) => t.id === id)!;
+    return (
+      <div role="tabpanel" aria-labelledby={`settings-tab-${id}`} hidden={tab !== id} data-testid={`settings-panel-${id}`}>
+        {def.adminOnly && !isAdmin ? (
+          <section className="card" data-testid="admin-only-note">
+            <h3>{def.label}</h3>
+            <p className="muted">{def.note}</p>
+          </section>
+        ) : children}
+      </div>
+    );
+  };
+
   return (
     <div>
       <h2>Impostazioni</h2>
-      <section className="card" data-testid="app-info">
-        <h3>Informazioni</h3>
-        {info.data && (
-          <ul className="plain">
-            <li>Versione: {info.data.version}</li>
-            <li>Utente: {info.data.username} (ID {info.data.userId})</li>
-            <li>Database: <code>{info.data.dbPath}</code></li>
-          </ul>
-        )}
-      </section>
-      {isAdmin ? (
+      <div className="tabs" role="tablist" aria-label="Sezioni delle impostazioni" onKeyDown={onKeyDown}>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            id={`settings-tab-${t.id}`}
+            role="tab"
+            type="button"
+            aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
+            className={tab === t.id ? 'tab active' : 'tab'}
+            data-testid={`settings-tab-${t.id}`}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {panel('info', (
+        <section className="card" data-testid="app-info">
+          <h3>Informazioni</h3>
+          {info.data && (
+            <ul className="plain">
+              <li>Versione: {info.data.version}</li>
+              <li>Utente: {info.data.username} (ID {info.data.userId})</li>
+              <li>Database: <code>{info.data.dbPath}</code></li>
+            </ul>
+          )}
+        </section>
+      ))}
+      {panel('backup', <BackupCard dataVersion={dataVersion} />)}
+      {panel('csv', (
         <>
-          <BackupCard dataVersion={dataVersion} />
           <DatabaseExport dataVersion={dataVersion} />
           <DatabaseImport onDataChanged={onDataChanged} />
-          <MysqlImport onDataChanged={onDataChanged} />
         </>
-      ) : (
-        <section className="card" data-testid="admin-only-note">
-          <h3>Funzioni sul database</h3>
-          <p className="muted">
-            Backup, esportazione/importazione del database e importazione da MySQL riguardano i dati di tutti gli utenti e sono riservati agli amministratori.
-          </p>
-        </section>
-      )}
+      ))}
+      {panel('mysql', <MysqlImport onDataChanged={onDataChanged} />)}
     </div>
   );
 }

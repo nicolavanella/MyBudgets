@@ -18,6 +18,22 @@ interface Props {
 }
 
 /** Valore iniziale di un campo (da riga esistente, default dei metadati o oggi per le date obbligatorie). */
+/** Colonna «usato per» del conto, per ciascun tipo di voce: nei form «Nuova …» compaiono solo i conti abilitati. */
+const USE_FLAG: Partial<Record<string, 'useForExpense' | 'useForIncome' | 'useForSaving' | 'useForInvestment'>> = {
+  expense: 'useForExpense', income: 'useForIncome', saving: 'useForSaving', investment: 'useForInvestment',
+};
+const USE_LABEL: Record<string, string> = { expense: 'le spese', income: 'le entrate', saving: 'i risparmi', investment: 'gli investimenti' };
+
+/** Tipologie del conto: per ognuna il menu a tre stati (Non usato / Usato / Predefinito) agisce su due campi. */
+const ACCOUNT_TYPES = [
+  { label: 'Entrate', use: 'useForIncome', def: 'isDefaultIncome' },
+  { label: 'Spese', use: 'useForExpense', def: 'isDefaultExpense' },
+  { label: 'Risparmi', use: 'useForSaving', def: 'isDefaultSaving' },
+  { label: 'Investimenti', use: 'useForInvestment', def: 'isDefaultInvestment' },
+] as const;
+const ACCOUNT_TYPE_FIELDS: string[] = ACCOUNT_TYPES.flatMap((t) => [t.use, t.def]);
+const truthy = (v: unknown) => v === true || Number(v) === 1;
+
 /** Flag del conto che indica il predefinito per ciascun tipo di voce. */
 const DEFAULT_ACCOUNT_FLAG: Partial<Record<string, 'isDefaultExpense' | 'isDefaultIncome' | 'isDefaultSaving' | 'isDefaultInvestment'>> = {
   expense: 'isDefaultExpense', income: 'isDefaultIncome', saving: 'isDefaultSaving', investment: 'isDefaultInvestment',
@@ -35,8 +51,13 @@ function initialValue(field: FieldMeta, initial?: Row, defaultAccountId?: number
 export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Props) {
   // Conto predefinito nei nuovi inserimenti (Spese, Entrate, Risparmi, Investimenti); completamento automatico solo in Spese ed Entrate.
   const kind = meta.key === 'expense' || meta.key === 'income' ? meta.key : null;
+  // Nei form delle voci il menu Conto mostra solo i conti della tipologia (più quello già scelto, in modifica).
+  const useFlag = USE_FLAG[meta.key];
+  const currentAccountId = initial ? Number(initial.accountID) : undefined;
+  const typedAccounts = useFlag ? lookups.accounts.filter((a) => Number(a[useFlag]) === 1 || a.id === currentAccountId) : lookups.accounts;
+  const formLookups: Lookups = useFlag ? { ...lookups, accounts: typedAccounts } : lookups;
   const defaultFlag = DEFAULT_ACCOUNT_FLAG[meta.key];
-  const defaultAccountId = defaultFlag ? lookups.accounts.find((a) => Number(a[defaultFlag]) === 1)?.id : undefined;
+  const defaultAccountId = defaultFlag ? typedAccounts.find((a) => Number(a[defaultFlag]) === 1)?.id : undefined;
 
   const [values, setValues] = useState<Row>(() =>
     Object.fromEntries(meta.fields.map((f) => [f.name, initialValue(f, initial, defaultAccountId)])),
@@ -119,9 +140,13 @@ export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Pr
 
   // Segnala subito le anagrafiche mancanti che renderebbero il form inutilizzabile.
   const missing: string[] = [];
+  let noTypedAccount: string | null = null;
   for (const f of meta.fields) {
     if (f.type !== 'select' || !f.required) continue;
     if (f.lookup === 'account' && lookups.accounts.length === 0) missing.push('un conto');
+    else if (f.lookup === 'account' && typedAccounts.length === 0) {
+      noTypedAccount = `Nessun conto è usato per ${USE_LABEL[meta.key]}: in Conti imposta la tipologia di almeno un conto.`;
+    }
     if (f.lookup === 'category') {
       const usable = lookups.categories.filter((c) => categoryAllowed(meta.categoryType, c.groupType));
       if (usable.length === 0) {
@@ -138,23 +163,48 @@ export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Pr
         {missing.length > 0 && (
           <p className="warning">Prima di continuare crea {[...new Set(missing)].join(' e ')} (sezione Anagrafiche / Conti).</p>
         )}
+        {noTypedAccount && <p className="warning" data-testid="no-typed-account">{noTypedAccount}</p>}
         <div className="form-grid">
-          {meta.fields.map((f) => (
+          {meta.fields.filter((f) => !(meta.key === 'account' && ACCOUNT_TYPE_FIELDS.includes(f.name))).map((f) => (
             f.type === 'bool' ? (
               // Casella di spunta: etichetta a destra, allineata a sinistra con gli altri campi e centrata sulla riga
               <label key={f.name} className="check">
-                <FieldInput field={f} lookups={lookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => set(f.name, v)} />
+                <FieldInput field={f} lookups={formLookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => set(f.name, v)} />
                 <span>{f.label}</span>
               </label>
             ) : (
               <label key={f.name} className={f.type === 'textarea' ? 'wide' : undefined}>
                 <span>{f.label}{f.required ? ' *' : ''}</span>
                 {autocompleteFor(f) ?? (
-                  <FieldInput field={f} lookups={lookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => setByUser(f.name, v)} />
+                  <FieldInput field={f} lookups={formLookups} categoryType={meta.categoryType} current={initial?.[f.name]} value={values[f.name]} onChange={(v) => setByUser(f.name, v)} />
                 )}
               </label>
             )
           ))}
+          {meta.key === 'account' && (
+            <fieldset className="account-types wide" data-testid="account-types">
+              <legend>Tipologia</legend>
+              <p className="muted">Per quali voci il conto compare nel menu «Conto» e quale è preselezionato nelle nuove voci.</p>
+              {ACCOUNT_TYPES.map((t) => {
+                const state = truthy(values[t.def]) ? 'default' : truthy(values[t.use]) ? 'used' : 'unused';
+                return (
+                  <label key={t.use} className="account-type-row">
+                    <span>{t.label}</span>
+                    <select
+                      aria-label={`Tipologia ${t.label}`}
+                      data-testid={`account-type-${t.use}`}
+                      value={state}
+                      onChange={(e) => setValues((v) => ({ ...v, [t.use]: e.target.value !== 'unused', [t.def]: e.target.value === 'default' }))}
+                    >
+                      <option value="unused">Non usato</option>
+                      <option value="used">Usato</option>
+                      <option value="default">Predefinito</option>
+                    </select>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
         </div>
         {proposed && !initial && (
           <p className="suggest-note" data-testid="suggest-note">Categoria e/o descrizione proposte dalle voci precedenti con lo stesso nome: puoi modificarle.</p>

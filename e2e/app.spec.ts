@@ -200,6 +200,7 @@ test('patrimonio: salva e aggiorna min/max', async () => {
 test('impostazioni: informazioni e sezione MySQL', async () => {
   await nav('Impostazioni');
   await expect(page.getByTestId('app-info')).toContainText(`Versione: ${version}`);
+  await page.getByTestId('settings-tab-mysql').click();
   await expect(page.getByRole('button', { name: 'Importa da MySQL' })).toBeDisabled();
 });
 
@@ -533,16 +534,17 @@ test.describe('CSV delle spese nella pagina Spese', () => {
 test.describe('database in CSV (F18)', () => {
   test('esportazione: di default tutte le tabelle; si può scegliere un sottoinsieme', async () => {
     await nav('Impostazioni');
+    await page.getByTestId('settings-tab-csv').click();
     const boxes = page.locator('[data-testid^="export-table-"]');
-    await expect(boxes).toHaveCount(18);
-    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(18);
+    await expect(boxes).toHaveCount(19);
+    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(19);
 
     const dirAll = join(tmpDir, 'export-all');
     mkdirSync(dirAll);
     await stubOpenDialog(app, [dirAll]);
     await page.getByTestId('db-export-run').click();
-    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 18 tabelle');
-    expect(readdirSync(dirAll)).toHaveLength(18);
+    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 19 tabelle');
+    expect(readdirSync(dirAll)).toHaveLength(19);
 
     await page.getByRole('button', { name: 'Deseleziona tutte' }).click();
     await expect(page.getByTestId('db-export-run')).toBeDisabled();
@@ -568,6 +570,7 @@ test.describe('database in CSV (F18)', () => {
     await stubOpenDialog(app, [dir]);
 
     await nav('Impostazioni');
+    await page.getByTestId('settings-tab-csv').click();
     await page.getByTestId('db-import-choose').click();
     await expect(page.getByTestId('db-import')).toContainText('File ignorati: appunti.csv');
     await expect(page.getByTestId('import-table-categorygroup')).toBeChecked();
@@ -1215,10 +1218,10 @@ test.describe('novità 0.8.0: conti predefiniti, completamento, grafici ETF e Cr
     // i flag stanno nel form del conto (quattro), con quello delle spese già spuntato
     await accounts.getByRole('row', { name: /Conto Spese 080/ }).getByTitle('Modifica', { exact: true }).click();
     const accountForm = page.getByTestId('entity-form');
-    await expect(accountForm.getByLabel('Predefinito per le nuove spese')).toBeChecked();
-    await expect(accountForm.getByLabel('Predefinito per le nuove entrate')).not.toBeChecked();
-    await expect(accountForm.getByLabel('Predefinito per i nuovi risparmi')).not.toBeChecked();
-    await expect(accountForm.getByLabel('Predefinito per i nuovi investimenti')).not.toBeChecked();
+    await expect(accountForm.getByTestId('account-type-useForExpense')).toHaveValue('default');
+    await expect(accountForm.getByTestId('account-type-useForIncome')).toHaveValue('used');
+    await expect(accountForm.getByTestId('account-type-useForSaving')).toHaveValue('used');
+    await expect(accountForm.getByTestId('account-type-useForInvestment')).toHaveValue('used');
     await expect(accountForm.getByLabel('IBAN')).toBeVisible();
     await page.getByRole('button', { name: 'Annulla' }).click();
 
@@ -1535,7 +1538,7 @@ test.describe('novità 0.9.0: colonne, Risparmi/Investimenti, grafici Crypto, Re
     await expect(positionsCard.getByRole('columnheader', { name: 'Tags' })).toHaveCount(0);
     await expect(page.getByTestId('etf-operations-table').getByRole('columnheader', { name: 'Cambio' })).toHaveCount(0);
     await expect(page.getByTestId('etf-operations-table').getByRole('columnheader', { name: 'Tags' })).toBeVisible(); // l'altra tabella non cambia
-    expect(await page.getByTestId('etf-position-row').first().locator('td').count()).toBe(7);
+    await expect(page.getByTestId('etf-position-row').first().locator('td')).toHaveCount(7);
     await page.getByTestId('etf-view-groups').click(); // la vista Raggruppate ha le sue colonne
     await expect(page.getByTestId('etf-groups-table').getByRole('columnheader', { name: 'Tags' })).toBeVisible();
     await page.getByTestId('etf-view-operations').click();
@@ -1615,6 +1618,282 @@ test.describe('novità 0.9.0: colonne, Risparmi/Investimenti, grafici Crypto, Re
   });
 });
 
+test.describe('novità 0.10.0: tipologie dei conti, grafici Risparmi, Analisi, schede Impostazioni (F37-F40)', () => {
+  test.describe.configure({ mode: 'serial' });
+  type Lk2 = { accounts: { id: number; name: string }[]; categories: { id: number; groupType: string }[] };
+  let soloEntrate = 0;
+  let soloSpese = 0;
+
+  test('Impostazioni: quattro schede (Info, Backup automatico, Esporta/Importa CSV, Database MySQL)', async () => {
+    await nav('Impostazioni');
+    const tabs = page.getByRole('tablist');
+    await expect(tabs.getByRole('tab')).toHaveText(['Info', 'Backup automatico', 'Esporta/Importa database (CSV)', 'Database MySQL']);
+    await expect(page.getByTestId('settings-tab-info')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('app-info')).toBeVisible();
+    for (const id of ['backup-card', 'db-export', 'db-import']) await expect(page.getByTestId(id)).toBeHidden();
+
+    await page.getByTestId('settings-tab-backup').click();
+    await expect(page.getByTestId('backup-card')).toBeVisible();
+    await expect(page.getByTestId('app-info')).toBeHidden();
+    await page.getByTestId('settings-tab-csv').click();
+    await expect(page.getByTestId('db-export')).toBeVisible();
+    await expect(page.getByTestId('db-import')).toBeVisible();
+    await expect(page.getByTestId('backup-card')).toBeHidden();
+    await page.getByTestId('settings-tab-mysql').click();
+    await expect(page.getByRole('button', { name: 'Importa da MySQL' })).toBeVisible();
+    await expect(page.getByTestId('db-export')).toBeHidden();
+
+    // frecce da tastiera
+    await page.getByTestId('settings-tab-mysql').focus();
+    await page.keyboard.press('ArrowRight'); // dall'ultima si torna alla prima
+    await expect(page.getByTestId('settings-tab-info')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('settings-tab-mysql')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('settings-tab-info').click();
+    await expect(page.getByTestId('app-info')).toBeVisible();
+  });
+
+  test('Conti: la tipologia si sceglie nel form (menu a tre stati) e si vede nella colonna Tipologie', async () => {
+    await nav('Conti');
+    await page.getByTestId('new-account').click();
+    const form = page.getByTestId('entity-form');
+    for (const t of ['useForIncome', 'useForExpense', 'useForSaving', 'useForInvestment']) await expect(form.getByTestId(`account-type-${t}`)).toHaveValue('used'); // nuovo conto: usato per tutto
+    await form.getByLabel('Nome').fill('Solo Entrate 100');
+    await form.getByTestId('account-type-useForExpense').selectOption('unused');
+    await form.getByTestId('account-type-useForSaving').selectOption('unused');
+    await form.getByTestId('account-type-useForInvestment').selectOption('unused');
+    await form.getByTestId('account-type-useForIncome').selectOption('default');
+    await form.getByRole('button', { name: 'Salva' }).click();
+    await expect(form).toHaveCount(0);
+    const row = page.getByTestId('manager-account').getByRole('row', { name: /Solo Entrate 100/ });
+    await expect(row.locator('[data-testid^="types-"]')).toHaveText('Entrate');
+    await expect(page.getByTestId('manager-account').getByRole('columnheader', { name: 'Tipologie' })).toBeVisible();
+
+    const l = await call<Lk2>('getLookups');
+    soloEntrate = l.accounts.find((a) => a.name === 'Solo Entrate 100')!.id;
+    soloSpese = (await call<{ id: number }>('createEntity', 'account', { name: 'Solo Spese 100', currency: 'EUR', start_amount: 0, useForIncome: false, useForSaving: false, useForInvestment: false, isDefaultExpense: true })).id;
+    // un conto esistente (creato prima delle tipologie) risulta usato per tutte
+    await nav('Home');
+    await nav('Conti');
+    await expect(page.getByTestId('manager-account').locator('[data-testid^="types-"]').first()).toHaveText('Tutte');
+    await expect(page.getByTestId('manager-account').getByRole('row', { name: /Solo Spese 100/ }).locator('[data-testid^="types-"]')).toHaveText('Spese');
+  });
+
+  test('«Nuova voce» mostra solo i conti della tipologia, con il predefinito preselezionato; in modifica il conto già scelto resta', async () => {
+    const options = async (form: ReturnType<Page['getByTestId']>) => (await form.getByLabel('Conto').locator('option').allTextContents()).map((t) => t.replace(/\s*\([A-Z]{3}\)\s*$/, '').trim());
+    await nav('Entrate');
+    await page.getByTestId('new-income').click();
+    let form = page.getByTestId('entity-form');
+    let names = await options(form);
+    expect(names).toContain('Solo Entrate 100');
+    expect(names).not.toContain('Solo Spese 100');
+    await expect(form.getByLabel('Conto')).toHaveValue(String(soloEntrate)); // predefinito per le entrate
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    await nav('Spese');
+    await page.getByTestId('new-expense').click();
+    form = page.getByTestId('entity-form');
+    names = await options(form);
+    expect(names).toContain('Solo Spese 100');
+    expect(names).not.toContain('Solo Entrate 100');
+    await expect(form.getByLabel('Conto')).toHaveValue(String(soloSpese));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    for (const [label, id] of [['Risparmi', 'new-saving'], ['Investimenti', 'new-investment']] as const) {
+      await nav(label);
+      await page.getByTestId(id).click();
+      names = await options(page.getByTestId('entity-form'));
+      expect(names).not.toContain('Solo Entrate 100');
+      expect(names).not.toContain('Solo Spese 100');
+      await page.getByRole('button', { name: 'Annulla' }).click();
+    }
+
+    // una spesa già registrata su un conto non abilitato alle spese si può ancora modificare senza perdere il conto
+    const l = await call<Lk2>('getLookups');
+    const cat = l.categories.find((c) => c.groupType === 'EXPENSE' || c.groupType === 'ANY')!.id;
+    await call('createEntity', 'expense', { date: today, name: 'Spesa su conto entrate 100', categoryID: cat, accountID: soloEntrate, amount: 1, currency: 'EUR' });
+    await nav('Home');
+    await nav('Spese');
+    await page.getByTestId('search-input').fill('Spesa su conto entrate 100');
+    await page.getByTestId('manager-expense').getByTitle('Modifica', { exact: true }).first().click();
+    const edit = page.getByTestId('entity-form');
+    expect(await options(edit)).toContain('Solo Entrate 100');
+    await expect(edit.getByLabel('Conto')).toHaveValue(String(soloEntrate));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+  });
+
+  test('Conti: con nessun conto abilitato per la tipologia il form lo segnala', async () => {
+    const l = await call<Lk2>('getLookups');
+    for (const a of l.accounts) await call('updateEntity', 'account', a.id, { useForInvestment: false, isDefaultInvestment: false });
+    await nav('Home');
+    await nav('Investimenti');
+    await page.getByTestId('new-investment').click();
+    await expect(page.getByTestId('no-typed-account')).toContainText('Nessun conto è usato per gli investimenti');
+    await page.getByRole('button', { name: 'Annulla' }).click();
+    for (const a of l.accounts) await call('updateEntity', 'account', a.id, { useForInvestment: true });
+  });
+
+  test('Risparmi: barre per anno (anno e cumulato) e torta per nome / per conto', async () => {
+    const l = await call<Lk2>('getLookups');
+    const cat = l.categories.find((c) => c.groupType === 'SAVING')!.id;
+    const mk = (date: string, name: string, accountID: number, currentAmount: number) =>
+      call('createEntity', 'saving', { date, name, categoryID: cat, accountID, currentAmount, currency: 'EUR' });
+    await mk('2024-05-01', 'Fondo grafici A', l.accounts[0].id, 100);
+    await mk('2026-05-01', 'fondo GRAFICI a', l.accounts[1].id, 50);
+    await mk('2026-06-01', 'Fondo grafici B', l.accounts[0].id, 70);
+
+    await nav('Home');
+    await nav('Risparmi');
+    await expect(page.getByTestId('saving-chart-bars').locator('canvas')).toBeVisible();
+    await expect(page.getByTestId('saving-chart-pie').locator('canvas')).toBeVisible();
+    expect(JSON.parse((await page.getByTestId('saving-chart-bars').getAttribute('data-colors')) ?? '[]')).toEqual(['#3b82f6', '#10b981']);
+
+    const savings = await call<{ name: string; accountID: number; currentAmount: number }[]>('listEntities', 'saving');
+    const pieCount = async () => (JSON.parse((await page.getByTestId('saving-chart-pie').getAttribute('data-colors')) ?? '[]') as string[]).length;
+    const positive = (key: (s: { name: string; accountID: number }) => string) => {
+      const sums = new Map<string, number>();
+      for (const sv of savings) sums.set(key(sv), (sums.get(key(sv)) ?? 0) + Number(sv.currentAmount));
+      return [...sums.values()].filter((v) => v > 0).length;
+    };
+    await expect(page.getByTestId('saving-chart-pie-card')).toContainText('Distribuzione per nome');
+    await expect.poll(pieCount).toBe(positive((sv) => sv.name.trim().toLowerCase()));
+    await page.getByTestId('saving-pie-account').click();
+    await expect(page.getByTestId('saving-chart-pie-card')).toContainText('Distribuzione per conto');
+    await expect.poll(pieCount).toBe(positive((sv) => String(sv.accountID)));
+
+    // la torta segue la ricerca, le barre per anno no
+    await page.getByTestId('search-input').fill('zzz-nessun-risultato');
+    await expect(page.getByTestId('saving-chart-pie-empty')).toBeVisible();
+    await expect(page.getByTestId('saving-chart-bars-empty')).toHaveCount(0);
+    await expect(page.getByTestId('saving-chart-bars').locator('canvas')).toBeVisible();
+    await page.getByTestId('search-input').fill('');
+  });
+
+  test('Analisi: voce di menu dopo Anagrafiche; esecuzione, NULL, ordinamento, errori e sola lettura', async () => {
+    const labels = await page.getByTestId('nav').getByRole('button').allTextContents();
+    const trimmed = labels.map((t) => t.replace('▾', '').trim());
+    expect(trimmed.indexOf('Analisi')).toBe(trimmed.indexOf('Anagrafiche') + 1);
+    expect(trimmed.indexOf('Impostazioni')).toBe(trimmed.indexOf('Analisi') + 1);
+
+    await nav('Analisi');
+    await expect(page.getByRole('heading', { name: 'Analisi', level: 2 })).toBeVisible();
+    await expect(page.getByTestId('analysis-placeholder')).toBeVisible();
+    for (const id of ['analysis-run', 'analysis-export', 'analysis-save', 'analysis-load']) await expect(page.getByTestId(id)).toBeVisible();
+    await expect(page.getByTestId('analysis-schema')).toContainText('Tabelle e colonne');
+    await page.getByTestId('analysis-schema').locator('summary').click();
+    await expect(page.getByTestId('analysis-schema')).toContainText('saved_query');
+
+    const sql = page.getByTestId('analysis-sql');
+    await sql.fill("SELECT 3 AS numero, 'b' AS testo, NULL AS vuoto UNION ALL SELECT 1, 'a', NULL UNION ALL SELECT 2, NULL, NULL");
+    await sql.press('Control+Enter');
+    const table = page.getByTestId('analysis-table');
+    await expect(table.getByRole('columnheader')).toHaveText(['numero', 'testo', 'vuoto']);
+    await expect(page.getByTestId('analysis-row')).toHaveCount(3);
+    await expect(page.getByTestId('analysis-count')).toContainText('3 righe');
+    await expect(table.locator('tbody tr').first().locator('td').nth(2)).toHaveText('NULL');
+    const firstColumn = async () => table.locator('tbody tr td:first-child').allTextContents();
+    expect(await firstColumn()).toEqual(['3', '1', '2']);
+    await table.getByRole('columnheader', { name: 'numero' }).click();
+    expect(await firstColumn()).toEqual(['1', '2', '3']);
+    await table.getByRole('columnheader', { name: /numero/ }).click();
+    expect(await firstColumn()).toEqual(['3', '2', '1']);
+    await table.getByRole('columnheader', { name: /numero/ }).click(); // terzo clic: ordine originale
+    expect(await firstColumn()).toEqual(['3', '1', '2']);
+
+    // dati reali dell'app
+    await sql.fill('SELECT name FROM account ORDER BY name');
+    await page.getByTestId('analysis-run').click();
+    await expect(page.getByTestId('analysis-table')).toContainText('Solo Entrate 100');
+
+    // nessuna riga
+    await sql.fill("SELECT name FROM account WHERE name = 'non esiste'");
+    await page.getByTestId('analysis-run').click();
+    await expect(page.getByTestId('analysis-empty')).toBeVisible();
+
+    // errori e sola lettura
+    for (const [text, message] of [
+      ['SELECT * FROM tabella_inesistente', 'Errore SQL'],
+      ['DELETE FROM account', 'SELECT o WITH'],
+      ['SELECT 1; SELECT 2', 'una sola query'],
+      ['', 'Scrivi una query'],
+    ] as const) {
+      await sql.fill(text);
+      await page.getByTestId('analysis-run').click();
+      await expect(page.getByTestId('analysis-error')).toContainText(message);
+    }
+    const accounts = await call<unknown[]>('listEntities', 'account');
+    expect(accounts.length).toBeGreaterThan(0); // nulla è stato cancellato
+  });
+
+  test('Analisi: Esporta CSV dei risultati e Salva / Carica / Sostituisci / Elimina query', async () => {
+    await nav('Home');
+    await nav('Analisi');
+    const sql = page.getByTestId('analysis-sql');
+
+    const out = join(tmpDir, 'analisi.csv');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog;
+    }, out);
+    await sql.fill("SELECT 1 AS a, 'x,y' AS b UNION ALL SELECT 2, 'z'");
+    await page.getByTestId('analysis-export').click();
+    await expect(page.getByTestId('analysis-info')).toContainText('CSV salvato: 2 righe');
+    expect(readFileSync(out, 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n')).toEqual(['a,b', '1,"x,y"', '2,z']);
+    await sql.fill('DELETE FROM account');
+    await page.getByTestId('analysis-export').click();
+    await expect(page.getByTestId('analysis-error')).toContainText('SELECT o WITH');
+
+    // salva
+    await sql.fill('SELECT 11 AS undici');
+    await page.getByTestId('analysis-save').click();
+    await page.getByTestId('analysis-save-name').fill('  ');
+    await page.getByTestId('analysis-save-confirm').click();
+    await expect(page.getByTestId('analysis-dialog-error')).toContainText('nome');
+    await page.getByTestId('analysis-save-name').fill('Undici');
+    await page.getByTestId('analysis-save-confirm').click();
+    await expect(page.getByTestId('analysis-info')).toContainText('Query «Undici» salvata');
+    await expect(page.getByTestId('analysis-loaded')).toContainText('Undici');
+
+    await sql.fill('SELECT 22 AS ventidue');
+    await page.getByTestId('analysis-save').click();
+    await expect(page.getByTestId('analysis-save-name')).toHaveValue('Undici'); // propone il nome della query caricata
+    await page.getByTestId('analysis-save-name').fill('Ventidue');
+    await page.getByTestId('analysis-save-confirm').click();
+
+    // carica
+    await sql.fill('SELECT 0');
+    await page.getByTestId('analysis-load').click();
+    const dialog = page.getByTestId('analysis-load-dialog');
+    await expect(dialog.locator('li')).toHaveText([/Undici/, /Ventidue/]);
+    await dialog.locator('li', { hasText: 'Undici' }).getByRole('button').first().click();
+    await expect(sql).toHaveValue('SELECT 11 AS undici');
+    await expect(page.getByTestId('analysis-loaded')).toContainText('Undici');
+    await page.getByTestId('analysis-run').click();
+    await expect(page.getByTestId('analysis-table')).toContainText('undici');
+
+    // stesso nome (anche con maiuscole diverse) = sostituisce
+    await sql.fill('SELECT 111 AS centoundici');
+    await page.getByTestId('analysis-save').click();
+    await page.getByTestId('analysis-save-name').fill('UNDICI');
+    await page.getByTestId('analysis-save-confirm').click();
+    await page.getByTestId('analysis-load').click();
+    await expect(page.getByTestId('analysis-load-dialog').locator('li')).toHaveCount(2);
+    await page.getByTestId('analysis-load-close').click();
+
+    // le query salvate restano dopo aver cambiato pagina; elimina
+    await nav('Home');
+    await nav('Analisi');
+    await page.getByTestId('analysis-load').click();
+    await expect(page.getByTestId('analysis-load-dialog')).toContainText('UNDICI');
+    const first = page.getByTestId('analysis-load-dialog').locator('li', { hasText: 'UNDICI' });
+    await first.getByTitle('Elimina').click(); // la conferma è accettata dal gestore dei dialog
+    await expect(page.getByTestId('analysis-load-dialog').locator('li')).toHaveCount(1);
+    await expect(page.getByTestId('analysis-load-dialog')).not.toContainText('UNDICI');
+    await page.getByTestId('analysis-load-dialog').locator('li').getByTitle('Elimina').click();
+    await expect(page.getByTestId('analysis-load-empty')).toBeVisible();
+    await page.getByTestId('analysis-load-close').click();
+  });
+});
+
 test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei default)', () => {
   let app2: ElectronApplication;
   let page2: Page;
@@ -1641,6 +1920,7 @@ test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei defau
     await stubOpenDialog(app2, [dir]);
 
     await nav2('Impostazioni');
+    await page2.getByTestId('settings-tab-csv').click();
     await page2.getByTestId('db-import-choose').click();
     await page2.getByTestId('db-import-run').click();
     await expect(page2.getByTestId('db-import-info')).toContainText('Importazione completata: 33 righe in 2 tabelle');
@@ -1842,7 +2122,11 @@ test.describe('accesso, registrazione e separazione dei dati', () => {
     await win.getByTestId('login-submit').click();
     await expect(win.getByTestId('current-user')).toContainText('luigi');
     await win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
-    await expect(win.getByTestId('admin-only-note')).toBeVisible();
+    await expect(win.getByTestId('settings-panel-info').getByTestId('app-info')).toBeVisible(); // la scheda Info è per tutti
+    for (const tab of ['backup', 'csv', 'mysql']) { // le altre schede mostrano solo la nota riservata agli amministratori
+      await win.getByTestId(`settings-tab-${tab}`).click();
+      await expect(win.getByTestId(`settings-panel-${tab}`).getByTestId('admin-only-note')).toBeVisible();
+    }
     for (const id of ['backup-card', 'db-export', 'db-import']) await expect(win.getByTestId(id)).toHaveCount(0);
 
     // anche chiamando direttamente l'API il processo principale rifiuta
@@ -2036,7 +2320,10 @@ test.describe('backup automatico', () => {
     await inst.close().catch(() => undefined);
   });
 
-  const gotoSettings = () => win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
+  const gotoSettings = async () => {
+    await win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
+    await win.getByTestId('settings-tab-backup').click();
+  };
 
   test('di partenza: nessuna cartella, casella e pulsante disattivati', async () => {
     await gotoSettings();

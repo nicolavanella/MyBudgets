@@ -36,7 +36,24 @@ function parseNumber(raw: unknown, field: FieldMeta): number {
 }
 
 /** Regole che coinvolgono più campi insieme. */
+/** Tipologie dei conti: per ogni tipo, la colonna «usato per» e quella «predefinito». */
+const ACCOUNT_TYPES = [
+  { use: 'useForIncome', def: 'isDefaultIncome', label: 'le entrate' },
+  { use: 'useForExpense', def: 'isDefaultExpense', label: 'le spese' },
+  { use: 'useForSaving', def: 'isDefaultSaving', label: 'i risparmi' },
+  { use: 'useForInvestment', def: 'isDefaultInvestment', label: 'gli investimenti' },
+] as const;
+
 function crossFieldRules(meta: EntityMeta, data: Row): void {
+  if (meta.key === 'account') {
+    // Un conto non usato per un tipo di voce non può esserne il predefinito. `use*` assente = usato (default del database).
+    for (const t of ACCOUNT_TYPES) {
+      const used = data[t.use] === undefined || data[t.use] === null ? 1 : data[t.use];
+      if (data[t.def] === 1 && used === 0) {
+        throw validationError(`Un conto non usato per ${t.label} non può essere il predefinito per ${t.label}`, t.def);
+      }
+    }
+  }
   if (meta.key === 'accounttransfer') {
     if (data.fromAccountID !== undefined && data.fromAccountID === data.toAccountID) {
       throw validationError('Il conto di origine e quello di destinazione devono essere diversi', 'toAccountID');

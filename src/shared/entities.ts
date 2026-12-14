@@ -90,6 +90,11 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       { name: 'isDefaultExpense', label: 'Predefinito per le nuove spese', type: 'bool' },
       { name: 'isDefaultSaving', label: 'Predefinito per i nuovi risparmi', type: 'bool' },
       { name: 'isDefaultInvestment', label: 'Predefinito per i nuovi investimenti', type: 'bool' },
+      // Tipologie: per quali voci il conto compare nel form «Nuova …». Nel form sono un menu a tre stati per tipo.
+      { name: 'useForIncome', label: 'Usato per le entrate', type: 'bool', default: true },
+      { name: 'useForExpense', label: 'Usato per le spese', type: 'bool', default: true },
+      { name: 'useForSaving', label: 'Usato per i risparmi', type: 'bool', default: true },
+      { name: 'useForInvestment', label: 'Usato per gli investimenti', type: 'bool', default: true },
     ],
     // IBAN, BIC/SWIFT e i conti predefiniti si vedono e si modificano nel form, non nella tabella.
     listColumns: ['name', 'description', 'start_amount', 'bank'],

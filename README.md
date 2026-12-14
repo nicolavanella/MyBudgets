@@ -42,7 +42,7 @@ Dal menu **Investimenti ▾ → Crypto**: stessa struttura degli ETF (recap, pos
 
 ## Spese ed Entrate: comodità di inserimento
 - **Completamento automatico**: scrivendo Nome o Descrizione compaiono le voci già usate; scegliendo un nome noto si propongono la categoria più usata e l'ultima descrizione (modificabili).
-- **Conto predefinito**: nel form del Conto puoi segnare un conto come predefinito per le nuove entrate, spese, risparmi e investimenti (anche diversi tra loro).
+- **Tipologia dei conti**: nel form del Conto scegli, per Entrate, Spese, Risparmi e Investimenti, se il conto è *Non usato*, *Usato* o *Predefinito*. Nei form «Nuova …» compaiono solo i conti della tipologia e quello predefinito è preselezionato.
 - **Colonne**: il menu «Colonne», dopo la barra di ricerca, mostra o nasconde le colonne di Entrate, Spese, Risparmi, Investimenti, ETF e Crypto (scelta salvata per utente; nelle Entrate Note e Tag sono nascoste all'inizio).
 
 ## Accesso
@@ -108,3 +108,13 @@ tests/          unitari e integrazione      e2e/   end-to-end
   Richiede il modulo opzionale `mysql2` (`npm install mysql2`, già presente come dipendenza opzionale).
 - **Usare MySQL come database principale**: i repository usano solo l'interfaccia `Database` (`src/main/db/database.ts`)
   e SQL portabile; esiste già `MysqlDatabase`. Mancano lo schema MySQL e la scelta del database da configurazione.
+
+## Risparmi: grafici
+Sotto la tabella: una **torta** per nome o per conto (segue filtro Data e ricerca) e **barre a coppie per anno** con il risparmiato nell'anno e il totale con gli anni precedenti.
+
+## Analisi
+Dal menu **Analisi** (dopo Anagrafiche) scrivi una query SQL di sola lettura (SELECT o WITH; Ctrl+Invio per eseguire) e vedi i risultati in tabella. **Esporta CSV** salva i risultati, **Salva query** / **Carica query** gestiscono le tue query con un nome. Il riquadro «Tabelle e colonne» elenca cosa puoi interrogare.
+> Attenzione: la query vede tutte le tabelle del database, compresi i dati degli altri utenti.
+
+## Impostazioni
+Divise in schede: Info, Backup automatico, Esporta/Importa database (CSV) e Database MySQL (le ultime tre per gli amministratori).

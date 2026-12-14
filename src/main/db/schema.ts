@@ -396,6 +396,26 @@ export const SQLITE_MIGRATIONS: Migration[] = [
       'CREATE UNIQUE INDEX `idx_account_default_investment` ON `account`(`userID`) WHERE `isDefaultInvestment` = 1',
     ],
   },
+  {
+    version: 8,
+    name: 'tipologie dei conti e query salvate (Analisi)',
+    statements: [
+      // Per quali voci si può usare il conto (i conti esistenti restano utilizzabili per tutte).
+      'ALTER TABLE `account` ADD COLUMN `useForIncome` INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE `account` ADD COLUMN `useForExpense` INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE `account` ADD COLUMN `useForSaving` INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE `account` ADD COLUMN `useForInvestment` INTEGER NOT NULL DEFAULT 1',
+      // Query SQL salvate dalla sezione Analisi (per utente, nome univoco per utente).
+      `CREATE TABLE \`saved_query\` (
+        \`id\` INTEGER PRIMARY KEY AUTOINCREMENT,
+        \`userID\` INTEGER NOT NULL REFERENCES \`user\`(\`id\`) ON DELETE CASCADE,
+        \`name\` TEXT NOT NULL,
+        \`sql\` TEXT NOT NULL,
+        \`updatedAt\` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (\`userID\`, \`name\`)
+      )`,
+    ],
+  },
 ];
 
 export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';
@@ -436,7 +456,7 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'currency', columns: cols('code name symbol exchangeRateToBase:r exchangeRateDate:t createdAt:t modifiedAt:t') },
   { table: 'categorygroup', columns: cols('id:i name description icon color type? createdAt:t modifiedAt:t') },
   { table: 'category', columns: cols('id:i groupID:i name description icon priority:i keywords createdAt:t modifiedAt:t') },
-  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t isDefaultIncome:i? isDefaultExpense:i? isDefaultSaving:i? isDefaultInvestment:i?') },
+  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t isDefaultIncome:i? isDefaultExpense:i? isDefaultSaving:i? isDefaultInvestment:i? useForIncome:i? useForExpense:i? useForSaving:i? useForInvestment:i?') },
   { table: 'payers', columns: cols('id:i userID:i name type email phone vatNumber address createdAt:t modifiedAt:t') },
   { table: 'accounttransfer', columns: cols('id:i userID:i fromAccountID:i toAccountID:i amount:r currency date:d description createdAt:t modifiedAt:t') },
   { table: 'expense', columns: cols('id:i userID:i categoryID:i accountID:i name description date:d amount:r currency createdAt:t modifiedAt:t tags isTaxDeductible:i') },
@@ -450,6 +470,7 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'etf_price', columns: cols('isin price:r price_date:d currency symbol exchange updated_at:t') },
   { table: 'crypto', columns: cols('id:i userID:i date:d operation platform name symbol price:r quantity:r subtotal:r fee:r total:r tags') },
   { table: 'crypto_price', columns: cols('symbol price:r price_date:d currency ticker exchange updated_at:t') },
+  { table: 'saved_query', columns: cols('id:i userID:i name sql updatedAt:t') },
 ];
 
 export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
@@ -460,7 +481,7 @@ export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
  * sostituire anche queste farebbe perdere dati non richiesti: l'importazione lo impedisce.
  */
 export const CASCADE_DEPENDENTS: Record<string, string[]> = {
-  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry', 'etf', 'crypto'],
+  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry', 'etf', 'crypto', 'saved_query'],
   categorygroup: ['category'],
   transaction: ['transactionentry'],
 };

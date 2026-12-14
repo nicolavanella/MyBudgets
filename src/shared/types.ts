@@ -14,7 +14,7 @@ export interface Period {
 import type { CategoryType } from './categoryTypes';
 
 export interface Lookups {
-  accounts: { id: number; name: string; currency: string; isDefaultIncome: number; isDefaultExpense: number; isDefaultSaving: number; isDefaultInvestment: number }[];
+  accounts: { id: number; name: string; currency: string; isDefaultIncome: number; isDefaultExpense: number; isDefaultSaving: number; isDefaultInvestment: number; useForIncome: number; useForExpense: number; useForSaving: number; useForInvestment: number }[];
   categories: { id: number; name: string; groupID: number; groupName: string; groupType: CategoryType; groupColor: string | null; priority: number }[];
   categoryGroups: { id: number; name: string; type: CategoryType; color: string | null }[];
   payers: { id: number; name: string }[];
@@ -488,4 +488,45 @@ export interface CryptoPriceSaveInput {
   priceDate?: string | null;
   currency?: string | null;
   exchange?: string | null;
+}
+
+// ───────────── Risparmi: grafici ─────────────
+
+export interface SavingsSlice {
+  label: string;
+  value: number;
+  /** Percentuale sul totale delle fette (0-100, 2 decimali). */
+  percent: number;
+}
+
+export interface SavingsCharts {
+  /** Importo attuale per nome, dalle voci mostrate (filtro Data e ricerca applicati). */
+  byName: SavingsSlice[];
+  /** Importo attuale per conto, dalle voci mostrate. */
+  byAccount: SavingsSlice[];
+  /** Per ogni anno: risparmiato nell'anno e totale con gli anni precedenti (tutte le voci). */
+  yearly: { year: number; saved: number; cumulative: number }[];
+}
+
+// ───────────── Analisi ─────────────
+
+export interface AnalysisResult {
+  columns: string[];
+  rows: (string | number | null)[][];
+  /** Ci sono altre righe oltre `limit`. */
+  truncated: boolean;
+  limit: number;
+  elapsedMs: number;
+}
+
+export interface AnalysisSchemaTable {
+  name: string;
+  columns: { name: string; type: string }[];
+}
+
+export interface SavedQuery {
+  id: number;
+  name: string;
+  sql: string;
+  updatedAt: string;
 }

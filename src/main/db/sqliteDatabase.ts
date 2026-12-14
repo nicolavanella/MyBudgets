@@ -98,6 +98,31 @@ export class SqliteDatabase extends SqliteExecutor {
   }
 
   /**
+   * Esegue UNA query di sola lettura e restituisce colonne e righe (come array), fermandosi a `maxRows`
+   * (`truncated` = ce n'erano altre). Rifiuta ciò che SQLite non considera di sola lettura e blocca ogni
+   * scrittura durante l'esecuzione (`query_only`). Passa dalla coda: non si intreccia con altre operazioni.
+   */
+  readOnlySelect(sql: string, maxRows: number): Promise<{ columns: string[]; rows: unknown[][]; truncated: boolean }> {
+    return this.enqueue(async () => {
+      const stmt = this.raw.prepare(sql); // più istruzioni o errori di sintassi → eccezione
+      if (!stmt.reader || !stmt.readonly) throw new Error('not readonly: la query non è di sola lettura');
+      this.raw.pragma('query_only = ON');
+      try {
+        const columns = stmt.columns().map((c) => c.name);
+        const rows: unknown[][] = [];
+        let truncated = false;
+        for (const row of stmt.raw(true).iterate()) {
+          if (rows.length >= maxRows) { truncated = true; break; }
+          rows.push(row as unknown[]);
+        }
+        return { columns, rows, truncated };
+      } finally {
+        this.raw.pragma('query_only = OFF');
+      }
+    });
+  }
+
+  /**
    * Copia coerente del database in un file (API di backup di SQLite): include tutto,
    * anche i dati ancora nel journal WAL. Passa dalla coda delle operazioni, quindi non
    * si intreccia con scritture o transazioni in corso.

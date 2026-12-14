@@ -195,3 +195,30 @@ tr.nested td { background: var(--row-alt) !important; font-size: 13px; }
 .column-picker-menu legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }
 .column-option { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; white-space: nowrap; }
 .link-button { background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 12px; }
+
+/* ===== Form del Conto: tipologie ===== */
+.account-types { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin: 4px 0 0; }
+.account-types legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 4px; }
+.account-types p { margin: 0 0 6px; font-size: 12px; }
+.account-type-row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 8px; margin-bottom: 4px; }
+.form-grid .account-type-row span { font-size: inherit; color: var(--text); }
+.form-grid .account-types.wide { grid-column: 1 / -1; }
+
+/* ===== Analisi ===== */
+.sql-box { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; resize: vertical; }
+.sql-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.sql-actions .hint { font-size: 12px; margin-left: auto; }
+.schema { margin-top: 10px; }
+.schema summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.schema-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; margin-top: 8px; font-size: 12px; }
+.saved-list { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.saved-list li { display: flex; gap: 8px; align-items: stretch; margin-bottom: 4px; }
+.saved-list .saved-name { flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+th.sortable { cursor: pointer; user-select: none; }
+
+/* ===== Schede (Impostazioni) ===== */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tabs .tab { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 8px 14px; cursor: pointer; color: var(--muted); font: inherit; }
+.tabs .tab:hover { color: var(--text); }
+.tabs .tab.active { color: var(--text); border-bottom-color: var(--primary, #3b82f6); font-weight: 600; }
+[role="tabpanel"][hidden] { display: none; }
