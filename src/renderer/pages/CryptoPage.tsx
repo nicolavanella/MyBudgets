@@ -65,7 +65,7 @@ const GROUP_COLUMNS: TableColumn<CryptoPosition, CryptoOperation>[] = [
   { key: 'operations', label: 'Operazioni', numeric: true, cell: (g) => g.operations },
 ];
 
-const PICKER_GROUPS = [
+export const CRYPTO_PICKER_GROUPS = [
   toPickerGroup('positions', 'Posizioni', POSITION_COLUMNS),
   toPickerGroup('operations', 'Operazioni', OPERATION_COLUMNS),
   toPickerGroup('groups', 'Raggruppate', GROUP_COLUMNS),
@@ -182,7 +182,7 @@ export function CryptoPage() {
 
       <PeriodFilterBar value={period} onChange={setPeriod}>
         <SearchBox value={searchText} onChange={setSearchText} placeholder="Cerca in nome, simbolo, piattaforma, tag, tipo, data…" />
-        <ColumnPicker groups={PICKER_GROUPS} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
+        <ColumnPicker groups={CRYPTO_PICKER_GROUPS} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
       </PeriodFilterBar>
       {error && <p className="error" role="alert" data-testid="crypto-error">{error}</p>}
       {overview.error && <p className="error">{overview.error}</p>}

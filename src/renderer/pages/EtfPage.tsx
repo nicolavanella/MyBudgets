@@ -65,7 +65,7 @@ const GROUP_COLUMNS: TableColumn<EtfPosition, EtfOperation>[] = [
   { key: 'operations', label: 'Operazioni', numeric: true, cell: (g) => g.operations },
 ];
 
-const PICKER_GROUPS = [
+export const ETF_PICKER_GROUPS = [
   toPickerGroup('positions', 'Posizioni', POSITION_COLUMNS),
   toPickerGroup('operations', 'Operazioni', OPERATION_COLUMNS),
   toPickerGroup('groups', 'Raggruppate', GROUP_COLUMNS),
@@ -182,7 +182,7 @@ export function EtfPage() {
 
       <PeriodFilterBar value={period} onChange={setPeriod}>
         <SearchBox value={searchText} onChange={setSearchText} placeholder="Cerca in strumento, ISIN, broker, tag, tipo, data…" />
-        <ColumnPicker groups={PICKER_GROUPS} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
+        <ColumnPicker groups={ETF_PICKER_GROUPS} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
       </PeriodFilterBar>
       {error && <p className="error" role="alert" data-testid="etf-error">{error}</p>}
       {overview.error && <p className="error">{overview.error}</p>}

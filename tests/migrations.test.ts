@@ -6,7 +6,7 @@ import { createFixture } from './helpers';
 
 const EXPECTED_TABLES = [
   'account', 'accounttransfer', 'category', 'categorygroup', 'crypto', 'crypto_price', 'currency', 'etf', 'etf_price',
-  'expense', 'income', 'investment', 'payers', 'saving', 'transaction', 'transactionentry', 'user', 'wealth',
+  'expense', 'income', 'investment', 'payers', 'saving', 'user', 'wealth',
 ];
 
 describe('migrazioni', () => {

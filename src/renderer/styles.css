@@ -222,3 +222,5 @@ th.sortable { cursor: pointer; user-select: none; }
 .tabs .tab:hover { color: var(--text); }
 .tabs .tab.active { color: var(--text); border-bottom-color: var(--primary, #3b82f6); font-weight: 600; }
 [role="tabpanel"][hidden] { display: none; }
+.column-group { border: 0; margin: 0 0 6px; padding: 0; }
+.column-group legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }

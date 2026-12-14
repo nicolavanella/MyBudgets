@@ -25,7 +25,8 @@ export function RecapPage({ lookups }: { lookups: Lookups }) {
   const { data, error } = useAsync(() => api.getRecap(), []);
   const colors = useMemo(() => typeColors(lookups.categoryGroups), [lookups.categoryGroups]);
   const { sort, toggle } = useSort();
-  const rows = useMemo(() => sortRows(data ?? [], sort, (r, key) => Number(r[key as keyof RecapRow])), [data, sort]);
+  // La tabella parte dall'anno più recente (il grafico resta in ordine cronologico); il terzo clic su un titolo torna a questo ordine.
+  const rows = useMemo(() => sortRows([...(data ?? [])].sort((a, b) => b.year - a.year), sort, (r, key) => Number(r[key as keyof RecapRow])), [data, sort]);
 
   const chart = useMemo<ChartConfiguration | null>(() => data && ({
     type: 'bar',

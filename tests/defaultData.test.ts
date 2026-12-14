@@ -107,7 +107,7 @@ describe('dati di default al primo avvio (F21)', () => {
     writeFileSync(join(dir, 'categorygroup.csv'), 'id,name\n1,Solo due colonne');
     await expect(applyDefaultData(db, dir)).rejects.toThrow(/File di default non valido/);
     expect(await db.query('SELECT * FROM categorygroup')).toHaveLength(0);
-    expect(await db.query('SELECT * FROM app_settings')).toHaveLength(0);
+    expect(await db.query("SELECT * FROM app_settings WHERE key NOT LIKE 'columns.default:%'")).toHaveLength(0); // restano solo i predefiniti delle colonne
     await db.close();
   });
 

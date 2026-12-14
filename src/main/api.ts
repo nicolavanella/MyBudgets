@@ -16,7 +16,8 @@ import { CryptoService } from './crypto/service';
 import { EtfService } from './etf/service';
 import { AnalysisService } from './services/analysis';
 import { ColumnPreferences } from './services/columnPreferences';
-import { buildSavingsCharts } from './services/savingsCharts';
+import { buildInvestmentsCharts, buildSavingsCharts } from './services/savingsCharts';
+import { AppSettingsService, CurrencyService } from './services/registryTables';
 import { getEntrySuggestions } from './services/suggestions';
 import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
@@ -48,6 +49,7 @@ export interface ApiDependencies {
 export const ADMIN_ONLY_METHODS = [
   'listDatabaseTables', 'exportDatabaseCsv', 'inspectDatabaseCsv', 'importDatabaseCsv', 'importFromMysql',
   'getBackupSettings', 'saveBackupSettings', 'runBackupNow',
+  'listAppSettings', 'updateAppSetting', 'deleteAppSetting',
 ] as const;
 const ADMIN_ONLY = new Set<string>(ADMIN_ONLY_METHODS);
 
@@ -83,6 +85,8 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const etf = new EtfService(db, { now, fetchFn: deps.fetchFn });
   const columnPrefs = new ColumnPreferences(db);
   const analysis = new AnalysisService(db, now);
+  const currencies = new CurrencyService(db, now);
+  const appSettings = new AppSettingsService(db, now);
   const crypto = new CryptoService(db, { now, fetchFn: deps.fetchFn });
   const needBackup = () => {
     if (!deps.backup) throw validationError('Backup non disponibile');
@@ -120,6 +124,23 @@ export function createApi(deps: ApiDependencies): ApiContract {
       return buildSavingsCharts(shown, all, new Map(l.accounts.map((a) => [a.id, a.name])));
     },
 
+    getInvestmentsCharts: async (period, search) => {
+      const all = await crud.list('investment', uid());
+      const terms = parseSearchTerms(search);
+      const l = await lookups.getAll(uid());
+      let shown = period ? await crud.list('investment', uid(), assertPeriod(period)) : all;
+      if (terms.length > 0) shown = filterEntityRows('investment', shown, l, terms);
+      return buildInvestmentsCharts(shown, all, new Map(l.accounts.map((a) => [a.id, a.name])));
+    },
+
+    listCurrencies: async () => currencies.list(),
+    createCurrency: async (input) => currencies.create(input),
+    updateCurrency: async (code, input) => currencies.update(String(code), input),
+    deleteCurrency: async (code) => currencies.delete(String(code)),
+    listAppSettings: async () => appSettings.list(),
+    updateAppSetting: async (key, value) => appSettings.update(String(key), value),
+    deleteAppSetting: async (key) => appSettings.delete(String(key)),
+
     runAnalysisQuery: async (sql) => analysis.run(sql),
     exportAnalysisCsv: async (sql) => analysis.exportCsv(sql),
     getAnalysisSchema: async () => analysis.schema(),
@@ -127,11 +148,15 @@ export function createApi(deps: ApiDependencies): ApiContract {
     saveQuery: async (name, sql) => analysis.save(uid(), name, sql),
     deleteSavedQuery: async (id) => analysis.deleteSaved(uid(), Number(id)),
 
-    getColumnPreferences: async (section) => columnPrefs.get(uid(), section),
+    getColumnPreferences: async (section) => columnPrefs.getEffective(uid(), section),
     saveColumnPreferences: async (section, hidden) => columnPrefs.save(uid(), section, hidden),
 
     getDashboard: async (period) => reports.getDashboard(uid(), assertPeriod(period)),
-    getAccountsWithBalance: () => reports.getAccountsWithBalance(uid()),
+    getAccountsWithBalance: async (search) => {
+      const rows = await reports.getAccountsWithBalance(uid());
+      const terms = parseSearchTerms(search);
+      return terms.length > 0 ? (filterEntityRows('account', rows as never, await lookups.getAll(uid()), terms) as unknown as typeof rows) : rows;
+    },
     getAccountMovements: (accountId) => reports.getAccountMovements(uid(), Number(accountId)),
     getSummary: async (kind, period, search) => {
       if (kind !== 'expense' && kind !== 'income') throw validationError('Tipo di riepilogo non valido');

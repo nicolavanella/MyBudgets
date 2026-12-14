@@ -2,6 +2,28 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.11.0] — 2026-12-13
+
+### Aggiunto
+- **Anagrafiche: Valute e app_settings** (F41), nell'ordine Gruppi di categorie, Categorie, currency, Pagatori, app_settings. Valute: nuova, modifica (il codice non cambia), eliminazione rifiutata se in uso. app_settings (solo amministratori): modifica del valore ed eliminazione delle righe.
+- **Colonne nascoste di default in `app_settings`** (F42): una riga `columns.default:<sezione>` per ogni sezione, modificabile da Anagrafiche con le caselle; vale per chi non ha ancora scelto. Il predefinito delle Entrate (Note e Tag) passa dal codice al database.
+- **Grafici in Investimenti** (F44): torta per nome o per conto e barre per anno (investito nell'anno e totale con gli anni precedenti), pronti ad accogliere in futuro i guadagni.
+- **Conti: ricerca e menu Colonne** (F45).
+- Migrazione 9. Nuovi test: valute, app_settings, predefiniti colonne, migrazione, grafici Investimenti, ricerca Conti ed end-to-end.
+
+### Modificato
+- **Recap**: le righe partono dall'anno più recente (il grafico resta cronologico).
+- La ricerca vale anche per l'esportazione CSV dei conti.
+
+### Rimosso
+- Le tabelle **`transaction` e `transactionentry`** (mai usate dall'app) sono eliminate dal database e dagli elenchi di esportazione/importazione (F43): le tabelle esportabili passano da 19 a 17.
+
+### Motivazioni
+- Rendere configurabili dall'applicazione valute e impostazioni, tenere il database senza tabelle inutilizzate e completare i grafici e la ricerca nelle sezioni che mancavano.
+
+### Impatto
+- Migrazione automatica all'avvio (versione 9): le due tabelle rimosse non contenevano dati usati dall'app; i predefiniti delle colonne non sovrascrivono righe già presenti. I CSV esportati con versioni precedenti restano importabili (i file `transaction.csv` e `transactionentry.csv` sono ignorati). Le righe del Recap cambiano ordine.
+
 ## [0.10.0] — 2026-12-12
 
 ### Aggiunto

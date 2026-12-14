@@ -416,6 +416,23 @@ export const SQLITE_MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 9,
+    name: 'rimozione di transaction e transactionentry; colonne nascoste di default',
+    statements: [
+      // Mai usate dall'app (nessun codice le legge o le scrive): si eliminano, prima la tabella figlia.
+      'DROP TABLE IF EXISTS `transactionentry`',
+      'DROP TABLE IF EXISTS `transaction`',
+      // Colonne nascoste di default per sezione (elenco JSON di chiavi): valgono finché l'utente non sceglie.
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:expense', '[]')",
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:income', '[\"notes\",\"tags\"]')",
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:saving', '[]')",
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:investment', '[]')",
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:etf', '[]')",
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:crypto', '[]')",
+      "INSERT OR IGNORE INTO `app_settings` (`key`, `value`) VALUES ('columns.default:account', '[]')",
+    ],
+  },
 ];
 
 export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';
@@ -464,8 +481,6 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'saving', columns: cols('id:i userID:i accountID:i categoryID:i name description date:d targetAmount:r currentAmount:r currency targetDate:d createdAt:t modifiedAt:t') },
   { table: 'investment', columns: cols('id:i userID:i accountID:i categoryID:i name description type investedAmount:r currentFee:r currentValue:r currency startDate:d createdAt:t modifiedAt:t') },
   { table: 'wealth', columns: cols('userID:i year:i amount:r min_amount:r max_amount:r moved_money:r created_at:t updated_at:t') },
-  { table: 'transaction', columns: cols('id:i userID:i type categoryID:i name description transactionDate:d currency referenceID:i createdAt:t modifiedAt:t') },
-  { table: 'transactionentry', columns: cols('id:i transactionID:i accountID:i amount:r entryType createdAt:t') },
   { table: 'etf', columns: cols('id:i userID:i? data_operazione:d operazione broker titolo isin prezzo:r quantita:r sub_totale:r cambio:r commissione:r totale:r tags') },
   { table: 'etf_price', columns: cols('isin price:r price_date:d currency symbol exchange updated_at:t') },
   { table: 'crypto', columns: cols('id:i userID:i date:d operation platform name symbol price:r quantity:r subtotal:r fee:r total:r tags') },
@@ -481,7 +496,6 @@ export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
  * sostituire anche queste farebbe perdere dati non richiesti: l'importazione lo impedisce.
  */
 export const CASCADE_DEPENDENTS: Record<string, string[]> = {
-  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'transaction', 'transactionentry', 'etf', 'crypto', 'saved_query'],
+  user: ['account', 'accounttransfer', 'expense', 'income', 'saving', 'investment', 'etf', 'crypto', 'saved_query'],
   categorygroup: ['category'],
-  transaction: ['transactionentry'],
 };

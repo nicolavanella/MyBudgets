@@ -72,12 +72,21 @@ const SEARCHABLE: Partial<Record<EntityKey, string>> = {
   income: 'date',
   saving: 'date',
   investment: 'startDate',
+  account: 'date', // Conti (0.11.0): ricerca in nome, descrizione, banca, IBAN, BIC/SWIFT e valuta
 };
 
 export const isSearchable = (key: EntityKey) => key in SEARCHABLE;
 
 /** Filtra le righe di un'entità ricercabile; per le altre restituisce le righe invariate. */
 export function filterEntityRows(key: EntityKey, rows: Row[], lookups: Lookups, terms: string[]): Row[] {
+  if (key === 'account') {
+    // Conti: nome, descrizione, banca, IBAN, BIC/SWIFT e valuta (non hanno categoria, conto né tag).
+    if (terms.length === 0) return rows;
+    return rows.filter((r) => {
+      const haystacks = [r.name, r.description, r.bank, r.iban, r.BIC_SWIFT, r.currency].map(normalizeText);
+      return terms.every((term) => haystacks.some((h) => h.includes(term)));
+    });
+  }
   const dateColumn = SEARCHABLE[key];
   if (!dateColumn || terms.length === 0) return rows;
   const category = new Map(lookups.categories.map((c) => [c.id, c.name]));

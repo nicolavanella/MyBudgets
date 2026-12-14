@@ -42,11 +42,29 @@ describe('funzioni di ricerca (F26)', () => {
     expect(rowMatches({}, parseSearchTerms('x'))).toBe(false);
   });
 
-  it('sono ricercabili solo Spese, Entrate, Risparmi e Investimenti', () => {
-    for (const k of ['expense', 'income', 'saving', 'investment'] as const) expect(isSearchable(k)).toBe(true);
-    for (const k of ['account', 'accounttransfer', 'payer', 'category', 'categorygroup'] as const) expect(isSearchable(k)).toBe(false);
+  it('sono ricercabili Spese, Entrate, Risparmi, Investimenti e Conti', () => {
+    for (const k of ['expense', 'income', 'saving', 'investment', 'account'] as const) expect(isSearchable(k)).toBe(true);
+    for (const k of ['accounttransfer', 'payer', 'category', 'categorygroup'] as const) expect(isSearchable(k)).toBe(false);
     const rows = [{ id: 1, name: 'x' }];
-    expect(filterEntityRows('account', rows, { accounts: [], categories: [], categoryGroups: [], payers: [], currencies: [] }, ['zzz'])).toBe(rows);
+    expect(filterEntityRows('payer', rows, { accounts: [], categories: [], categoryGroups: [], payers: [], currencies: [] }, ['zzz'])).toBe(rows);
+  });
+
+  it('Conti: nome, descrizione, banca, IBAN, BIC/SWIFT e valuta, senza maiuscole né accenti', () => {
+    const none = { accounts: [], categories: [], categoryGroups: [], payers: [], currencies: [] };
+    const rows = [
+      { id: 1, name: 'Conto Corrente', description: 'Stipendio', bank: 'Banca Più', iban: 'IT60X0542811101000000123456', BIC_SWIFT: 'BCITITMM', currency: 'EUR' },
+      { id: 2, name: 'Carta', description: null, bank: null, iban: null, BIC_SWIFT: null, currency: 'USD' },
+    ];
+    const ids = (text: string) => filterEntityRows('account', rows, none, parseSearchTerms(text)).map((r) => r.id);
+    expect(ids('corrente')).toEqual([1]);
+    expect(ids('stipendio')).toEqual([1]);
+    expect(ids('piu')).toEqual([1]);
+    expect(ids('it60x')).toEqual([1]);
+    expect(ids('bcitit')).toEqual([1]);
+    expect(ids('usd')).toEqual([2]);
+    expect(ids('conto stipendio')).toEqual([1]); // tutte le parole, anche in campi diversi
+    expect(ids('zzz')).toEqual([]);
+    expect(ids('')).toEqual([1, 2]);
   });
 });
 
@@ -163,8 +181,12 @@ describe('ricerca nelle pagine (F26)', () => {
     expect(await names('investment', 'conto')).toEqual([]); // il suo conto è «Carta prepagata»
   });
 
-  it('le altre entità ignorano la ricerca (tutte le righe)', async () => {
-    expect(await api.listEntities('account', undefined, 'zzz')).toHaveLength(2); // i 2 conti dell'utente
+  it('le entità non ricercabili ignorano la ricerca (tutte le righe); i Conti la applicano', async () => {
+    expect(await api.listEntities('payer', undefined, 'zzz')).toHaveLength((await api.listEntities('payer')).length);
+    expect(await api.listEntities('account', undefined, 'zzz')).toHaveLength(0);
+    expect(await api.listEntities('account')).toHaveLength(2); // i 2 conti dell'utente
+    expect((await api.getAccountsWithBalance('zzz'))).toHaveLength(0);
+    expect((await api.getAccountsWithBalance())).toHaveLength(2);
   });
 
   it('aggiorna anche il riepilogo: totali, categorie e priorità riguardano solo le righe trovate', async () => {
@@ -213,6 +235,7 @@ describe('ricerca nelle pagine (F26)', () => {
     expect(found.count).toBe(1);
     expect(found.csv).toContain('Cena fuori');
     expect(found.csv).not.toContain('Affitto');
-    expect((await api.exportEntityCsv('account', undefined, 'zzz')).count).toBe(2); // conti: la ricerca non si applica
+    expect((await api.exportEntityCsv('account', undefined, 'zzz')).count).toBe(0); // anche i conti seguono la ricerca
+    expect((await api.exportEntityCsv('account')).count).toBe(2);
   });
 });

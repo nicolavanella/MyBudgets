@@ -536,15 +536,15 @@ test.describe('database in CSV (F18)', () => {
     await nav('Impostazioni');
     await page.getByTestId('settings-tab-csv').click();
     const boxes = page.locator('[data-testid^="export-table-"]');
-    await expect(boxes).toHaveCount(19);
-    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(19);
+    await expect(boxes).toHaveCount(17);
+    await expect(page.locator('[data-testid^="export-table-"]:checked')).toHaveCount(17);
 
     const dirAll = join(tmpDir, 'export-all');
     mkdirSync(dirAll);
     await stubOpenDialog(app, [dirAll]);
     await page.getByTestId('db-export-run').click();
-    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 19 tabelle');
-    expect(readdirSync(dirAll)).toHaveLength(19);
+    await expect(page.getByTestId('db-export-info')).toContainText('Esportate 17 tabelle');
+    expect(readdirSync(dirAll)).toHaveLength(17);
 
     await page.getByRole('button', { name: 'Deseleziona tutte' }).click();
     await expect(page.getByTestId('db-export-run')).toBeDisabled();
@@ -1894,6 +1894,228 @@ test.describe('novità 0.10.0: tipologie dei conti, grafici Risparmi, Analisi, s
   });
 });
 
+test.describe('novità 0.11.0: Anagrafiche (valute, app_settings), colonne di default, grafici Investimenti, ricerca Conti, Recap (F41-F45)', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('Anagrafiche: ordine Gruppi di categorie, Categorie, currency, Pagatori, app_settings', async () => {
+    await nav('Anagrafiche');
+    const ids = await page.locator('[data-testid^="manager-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+    expect(ids).toEqual(['manager-categorygroup', 'manager-category', 'manager-currency', 'manager-payer', 'manager-app_settings']);
+  });
+
+  test('Valute: crea, valida, modifica, compare nei menu e si elimina solo se non usata', async () => {
+    await nav('Anagrafiche');
+    const section = page.getByTestId('manager-currency');
+    await expect(section.locator('[data-code="EUR"]')).toBeVisible();
+    await expect(section.getByTestId('currency-use-EUR')).not.toHaveText('0'); // usata dai conti
+
+    await page.getByTestId('new-currency').click();
+    const form = page.getByTestId('currency-form');
+    await page.getByTestId('currency-code').fill('jp');
+    await page.getByTestId('currency-name').fill('Yen giapponese');
+    await page.getByTestId('currency-save').click();
+    await expect(page.getByTestId('currency-form-error')).toContainText('3 lettere');
+    await page.getByTestId('currency-code').fill('jpy');
+    await expect(page.getByTestId('currency-code')).toHaveValue('JPY');
+    await page.getByTestId('currency-symbol').fill('¥');
+    await page.getByTestId('currency-save').click();
+    await expect(form).toHaveCount(0);
+    await expect(section.locator('[data-code="JPY"]')).toContainText('Yen giapponese');
+    await expect(section.getByTestId('currency-use-JPY')).toHaveText('0');
+
+    // codice già presente
+    await page.getByTestId('new-currency').click();
+    await page.getByTestId('currency-code').fill('EUR');
+    await page.getByTestId('currency-name').fill('Doppione');
+    await page.getByTestId('currency-save').click();
+    await expect(page.getByTestId('currency-form-error')).toContainText('esiste già');
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    // modifica: il codice non si cambia
+    await section.getByTestId('currency-edit-JPY').click();
+    await expect(page.getByTestId('currency-code')).toBeDisabled();
+    await page.getByTestId('currency-name').fill('Yen');
+    await page.getByTestId('currency-save').click();
+    await expect(section.locator('[data-code="JPY"]')).toContainText('Yen');
+    await expect(section.locator('[data-code="JPY"]')).not.toContainText('giapponese');
+
+    // la nuova valuta compare nel form del conto
+    await nav('Conti');
+    await page.getByTestId('new-account').click();
+    expect(await page.getByTestId('entity-form').getByLabel('Valuta').locator('option').allTextContents()).toEqual(expect.arrayContaining([expect.stringContaining('JPY')]));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    // eliminazione: EUR è in uso (rifiutata), JPY no
+    await nav('Anagrafiche');
+    await section.getByTestId('currency-delete-EUR').click(); // la conferma è accettata dal gestore dei dialog
+    await expect(page.getByTestId('currency-error')).toContainText('EUR è usata da');
+    await expect(section.locator('[data-code="EUR"]')).toBeVisible();
+    await section.getByTestId('currency-delete-JPY').click();
+    await expect(section.locator('[data-code="JPY"]')).toHaveCount(0);
+    await expect(page.getByTestId('currency-error')).toHaveCount(0);
+  });
+
+  test('app_settings: colonne nascoste di default per sezione, modificabili con le caselle; valgono per chi non ha scelto', async () => {
+    await nav('Anagrafiche');
+    const section = page.getByTestId('manager-app_settings');
+    for (const s of ['expense', 'income', 'saving', 'investment', 'etf', 'crypto', 'account']) await expect(section.locator(`[data-key="columns.default:${s}"]`)).toBeVisible();
+    await expect(section.getByTestId('setting-value-columns.default:income')).toHaveText('Nascoste: Note, Tag');
+    await expect(section.getByTestId('setting-value-columns.default:expense')).toHaveText('Nessuna colonna nascosta');
+
+    // Entrate: Note e Tag nascoste (predefinito del database)
+    await nav('Entrate');
+    const incomes = page.getByTestId('manager-income');
+    await expect(incomes.getByRole('columnheader', { name: 'Note', exact: true })).toHaveCount(0);
+    await expect(incomes.getByRole('columnheader', { name: 'Tag', exact: true })).toHaveCount(0);
+
+    // cambio il predefinito: ora solo Note nascosta
+    await nav('Anagrafiche');
+    await section.getByTestId('setting-edit-columns.default:income').click();
+    const form = page.getByTestId('setting-form');
+    await expect(form.getByTestId('setting-hide-notes')).toBeChecked();
+    await expect(form.getByTestId('setting-hide-tags')).toBeChecked();
+    await expect(form.getByTestId('setting-hide-name')).toHaveCount(0); // colonne che identificano la riga: non nascondibili
+    await form.getByTestId('setting-hide-tags').uncheck();
+    await form.getByTestId('setting-save').click();
+    await expect(form).toHaveCount(0);
+    await expect(section.getByTestId('setting-value-columns.default:income')).toHaveText('Nascoste: Note');
+
+    await nav('Entrate');
+    await expect(incomes.getByRole('columnheader', { name: 'Tag', exact: true })).toBeVisible();
+    await expect(incomes.getByRole('columnheader', { name: 'Note', exact: true })).toHaveCount(0);
+    // «Ripristina predefinite» riporta ai predefiniti del database
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('column-toggle-notes').check();
+    await expect(incomes.getByRole('columnheader', { name: 'Note', exact: true })).toBeVisible();
+    await page.getByTestId('columns-reset').click();
+    await expect(incomes.getByRole('columnheader', { name: 'Note', exact: true })).toHaveCount(0);
+    await expect(incomes.getByRole('columnheader', { name: 'Tag', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // ripristino il predefinito originale; una riga qualsiasi: valore errato rifiutato, eliminazione
+    await nav('Anagrafiche');
+    await section.getByTestId('setting-edit-columns.default:income').click();
+    await page.getByTestId('setting-hide-tags').check();
+    await page.getByTestId('setting-save').click();
+    await expect(section.getByTestId('setting-value-columns.default:income')).toHaveText('Nascoste: Note, Tag');
+    await section.getByTestId('setting-edit-columns.default:crypto').click();
+    await page.getByTestId('setting-hide-positions.platform').check();
+    await page.getByTestId('setting-save').click();
+    await expect(section.getByTestId('setting-value-columns.default:crypto')).toContainText('Posizioni: Piattaforma');
+    await section.getByTestId('setting-delete-columns.default:crypto').click();
+    await expect(section.locator('[data-key="columns.default:crypto"]')).toHaveCount(0);
+    await expect(section.locator('[data-key="columns.default:account"]')).toBeVisible();
+  });
+
+  test('Conti: barra di ricerca (nome, banca, IBAN…) e menu Colonne', async () => {
+    await call('createEntity', 'account', { name: 'Conto ricercabile 110', currency: 'EUR', start_amount: 0, bank: 'Banca Zeta', iban: 'IT99Z1234500000000009999', BIC_SWIFT: 'ZETAITMM' });
+    await nav('Home');
+    await nav('Conti');
+    const table = page.getByTestId('manager-account');
+    const total = await table.locator('tbody tr:not(:has(td.empty))').count();
+    expect(total).toBeGreaterThan(2);
+    await expect(page.getByTestId('accounts-toolbar').getByTestId('search-input')).toBeVisible();
+
+    for (const [text, expected] of [['ricercabile 110', 'Conto ricercabile 110'], ['banca zeta', 'Conto ricercabile 110'], ['IT99Z12345', 'Conto ricercabile 110'], ['zetaitmm', 'Conto ricercabile 110']] as const) {
+      await page.getByTestId('search-input').fill(text);
+      await expect(table.locator('tbody tr:not(:has(td.empty))'), text).toHaveCount(1);
+      await expect(table.locator('tbody tr:not(:has(td.empty))')).toContainText(expected);
+    }
+    await expect(page.getByTestId('search-count')).toContainText('1 risultato');
+    await page.getByTestId('search-input').fill('zzz-nessun-risultato');
+    await expect(table.locator('tbody tr:not(:has(td.empty))')).toHaveCount(0);
+    await expect(page.getByTestId('search-count')).toContainText('Nessun risultato');
+    await page.getByTestId('search-clear').click();
+    await expect(table.locator('tbody tr:not(:has(td.empty))')).toHaveCount(total);
+
+    // menu Colonne
+    await page.getByTestId('columns-picker').click();
+    await expect(page.getByTestId('column-toggle-name')).toHaveCount(0);
+    await expect(page.getByTestId('column-toggle-types')).toBeChecked();
+    await page.getByTestId('column-toggle-currentAmount').uncheck();
+    await page.getByTestId('column-toggle-types').uncheck();
+    await page.keyboard.press('Escape');
+    await expect(table.getByRole('columnheader', { name: 'Saldo attuale' })).toHaveCount(0);
+    await expect(table.getByRole('columnheader', { name: 'Tipologie' })).toHaveCount(0);
+    await expect(table.getByRole('columnheader', { name: 'Banca' })).toBeVisible();
+    await expect(page.getByTestId('columns-picker')).toContainText('2 nascoste');
+    await nav('Home');
+    await nav('Conti'); // la scelta resta
+    await expect(table.getByRole('columnheader', { name: 'Saldo attuale' })).toHaveCount(0);
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('columns-reset').click();
+    await page.keyboard.press('Escape');
+    await expect(table.getByRole('columnheader', { name: 'Saldo attuale' })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Tipologie' })).toBeVisible();
+  });
+
+  test('Investimenti: barre per anno (investito e cumulato) e torta per nome / per conto', async () => {
+    const l = await call<{ accounts: { id: number }[]; categories: { id: number; groupType: string }[] }>('getLookups');
+    const cat = l.categories.find((c) => c.groupType === 'INVESTMENT')!.id;
+    const mk = (startDate: string, name: string, accountID: number, investedAmount: number) =>
+      call('createEntity', 'investment', { startDate, name, categoryID: cat, accountID, investedAmount, currentValue: investedAmount * 2, currency: 'EUR' });
+    await mk('2023-05-01', 'Fondo inv grafici A', l.accounts[0].id, 400);
+    await mk('2026-05-01', 'fondo INV grafici a', l.accounts[1].id, 100);
+    await mk('2026-06-01', 'Fondo inv grafici B', l.accounts[0].id, 250);
+
+    await nav('Home');
+    await nav('Investimenti');
+    await expect(page.getByTestId('investment-chart-bars').locator('canvas')).toBeVisible();
+    await expect(page.getByTestId('investment-chart-pie').locator('canvas')).toBeVisible();
+    expect(JSON.parse((await page.getByTestId('investment-chart-bars').getAttribute('data-colors')) ?? '[]')).toEqual(['#3b82f6', '#10b981']);
+
+    const rows = await call<{ name: string; accountID: number; investedAmount: number }[]>('listEntities', 'investment');
+    const pieCount = async () => (JSON.parse((await page.getByTestId('investment-chart-pie').getAttribute('data-colors')) ?? '[]') as string[]).length;
+    const positive = (key: (r: { name: string; accountID: number }) => string) => {
+      const sums = new Map<string, number>();
+      for (const r of rows) sums.set(key(r), (sums.get(key(r)) ?? 0) + Number(r.investedAmount));
+      return [...sums.values()].filter((v) => v > 0).length;
+    };
+    await expect(page.getByTestId('investment-chart-pie-card')).toContainText('Distribuzione per nome');
+    await expect.poll(pieCount).toBe(positive((r) => r.name.trim().toLowerCase()));
+    await page.getByTestId('investment-pie-account').click();
+    await expect(page.getByTestId('investment-chart-pie-card')).toContainText('Distribuzione per conto');
+    await expect.poll(pieCount).toBe(positive((r) => String(r.accountID)));
+
+    await page.getByTestId('search-input').fill('zzz-nessun-risultato');
+    await expect(page.getByTestId('investment-chart-pie-empty')).toBeVisible();
+    await expect(page.getByTestId('investment-chart-bars').locator('canvas')).toBeVisible(); // le barre per anno ignorano filtro e ricerca
+    await page.getByTestId('search-input').fill('');
+    // i grafici di Risparmi restano al loro posto
+    await nav('Risparmi');
+    await expect(page.getByTestId('saving-charts')).toBeVisible();
+    await expect(page.getByTestId('investment-charts')).toHaveCount(0);
+  });
+
+  test('Recap: righe dall\'anno più recente; il terzo clic su un titolo torna a questo ordine', async () => {
+    await nav('Recap');
+    const years = async () => (await page.locator('table tbody tr td:first-child').allTextContents()).map((t) => Number(t.trim())).filter(Boolean);
+    await expect.poll(async () => (await years()).length).toBeGreaterThan(1); // attende il caricamento della tabella
+    const first = await years();
+    expect(first).toEqual([...first].sort((a, b) => b - a));
+    const header = page.getByRole('columnheader', { name: /^Anno/ });
+    await header.click();
+    expect(await years()).toEqual([...first].sort((a, b) => a - b));
+    await page.getByRole('columnheader', { name: /^Anno/ }).click();
+    expect(await years()).toEqual([...first].sort((a, b) => b - a));
+    await page.getByRole('columnheader', { name: /^Anno/ }).click(); // ordine originale = anno decrescente
+    expect(await years()).toEqual(first);
+  });
+
+  test('transaction e transactionentry non esistono più nel database', async () => {
+    await nav('Analisi');
+    await page.getByTestId('analysis-sql').fill("SELECT name FROM sqlite_master WHERE name LIKE 'transaction%'");
+    await page.getByTestId('analysis-run').click();
+    await expect(page.getByTestId('analysis-empty')).toBeVisible();
+    await page.getByTestId('analysis-sql').fill("SELECT key FROM app_settings WHERE key LIKE 'columns.default:%' ORDER BY key");
+    await page.getByTestId('analysis-run').click();
+    await expect(page.getByTestId('analysis-row').first()).toBeVisible();
+    await page.getByTestId('analysis-sql').fill("SELECT name FROM sqlite_master WHERE name = 'currency'");
+    await page.getByTestId('analysis-run').click();
+    await expect(page.getByTestId('analysis-table')).toContainText('currency');
+  });
+});
+
 test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei default)', () => {
   let app2: ElectronApplication;
   let page2: Page;
@@ -2128,6 +2350,10 @@ test.describe('accesso, registrazione e separazione dei dati', () => {
       await expect(win.getByTestId(`settings-panel-${tab}`).getByTestId('admin-only-note')).toBeVisible();
     }
     for (const id of ['backup-card', 'db-export', 'db-import']) await expect(win.getByTestId(id)).toHaveCount(0);
+    await win.getByTestId('nav').getByRole('button', { name: 'Anagrafiche', exact: true }).click(); // app_settings: solo amministratori; le valute no
+    await expect(win.getByTestId('manager-app_settings').getByTestId('admin-only-note')).toBeVisible();
+    await expect(win.getByTestId('setting-row')).toHaveCount(0);
+    await expect(win.getByTestId('manager-currency')).toBeVisible();
 
     // anche chiamando direttamente l'API il processo principale rifiuta
     for (const [method, args] of [['listDatabaseTables', []], ['exportDatabaseCsv', [['user']]], ['getBackupSettings', []], ['runBackupNow', []]] as const) {

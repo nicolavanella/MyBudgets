@@ -49,8 +49,9 @@ describe('colonne visibili per sezione (F35)', () => {
   it('API: passa dall\'utente connesso', async () => {
     const api = createApi({ db: f.db, userContext: new FixedUserContext(f.userId), appVersion: 't', dbPath: ':memory:' });
     await api.saveColumnPreferences('investment', ['description']);
-    expect(await api.getColumnPreferences('investment')).toEqual(['description']);
+    expect(await api.getColumnPreferences('investment')).toEqual({ hidden: ['description'], defaults: [], custom: true });
     await api.saveColumnPreferences('investment', null);
-    expect(await api.getColumnPreferences('investment')).toBeNull();
+    expect(await api.getColumnPreferences('investment')).toEqual({ hidden: [], defaults: [], custom: false });
+    expect(await api.getColumnPreferences('income')).toEqual({ hidden: ['notes', 'tags'], defaults: ['notes', 'tags'], custom: false });
   });
 });

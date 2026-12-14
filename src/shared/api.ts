@@ -1,5 +1,6 @@
 import type { EntityKey } from './entities';
 import type {
+  AppSettingRow, ColumnPreferencesResult, CurrencyRow, InvestmentsCharts,
   AnalysisResult, AnalysisSchemaTable, SavedQuery, SavingsCharts,
   CryptoOperation, CryptoOperationInput, CryptoOverview, CryptoPriceFetchRow, CryptoPriceSaveInput, EntrySuggestions,
   EtfOperation, EtfOperationInput, EtfOverview, EtfPriceFetchRow, EtfPriceSaveInput,
@@ -26,13 +27,27 @@ export interface ApiContract {
   /** Nomi, descrizioni e categorie già usati nelle spese o nelle entrate dell'utente (completamento automatico del form). */
   getEntrySuggestions(kind: 'expense' | 'income'): Promise<EntrySuggestions>;
 
-  /** Colonne nascoste scelte dall'utente in una sezione (`null` = nessuna scelta: valgono i predefiniti). */
-  getColumnPreferences(section: string): Promise<string[] | null>;
+  /** Colonne nascoste in vigore in una sezione: la scelta dell'utente oppure i predefiniti (`app_settings`). */
+  getColumnPreferences(section: string): Promise<ColumnPreferencesResult>;
   /** Salva le colonne nascoste di una sezione; `null` ripristina i predefiniti. */
   saveColumnPreferences(section: string, hidden: string[] | null): Promise<void>;
 
   /** Dati dei grafici di Risparmi: torte (per nome, per conto) dalle voci filtrate, barre per anno da tutte. */
   getSavingsCharts(period?: Period, search?: string): Promise<SavingsCharts>;
+
+  /** Dati dei grafici di Investimenti (sull'importo investito): torte per nome/conto dalle voci filtrate, barre per anno da tutte. */
+  getInvestmentsCharts(period?: Period, search?: string): Promise<InvestmentsCharts>;
+
+  /** Anagrafica valute (tabella `currency`). */
+  listCurrencies(): Promise<CurrencyRow[]>;
+  createCurrency(input: { code: string; name: string; symbol?: string }): Promise<CurrencyRow>;
+  updateCurrency(code: string, input: { name: string; symbol?: string }): Promise<CurrencyRow>;
+  deleteCurrency(code: string): Promise<void>;
+
+  /** Tabella `app_settings` (solo amministratori): righe, modifica del valore, eliminazione. */
+  listAppSettings(): Promise<AppSettingRow[]>;
+  updateAppSetting(key: string, value: string): Promise<AppSettingRow>;
+  deleteAppSetting(key: string): Promise<void>;
 
   /** Analisi: esegue una query SQL di SOLA LETTURA sul database (vede i dati di tutti gli utenti). */
   runAnalysisQuery(sql: string): Promise<AnalysisResult>;
@@ -46,7 +61,7 @@ export interface ApiContract {
   deleteSavedQuery(id: number): Promise<void>;
 
   getDashboard(period: Period): Promise<DashboardData>;
-  getAccountsWithBalance(): Promise<AccountWithBalance[]>;
+  getAccountsWithBalance(search?: string): Promise<AccountWithBalance[]>;
   getAccountMovements(accountId: number): Promise<AccountMovement[]>;
   getSummary(kind: 'expense' | 'income', period: Period, search?: string): Promise<SummaryData>;
   getIncomeByYearCategory(search?: string): Promise<IncomeByYearCategory>;

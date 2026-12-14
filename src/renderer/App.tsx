@@ -97,7 +97,7 @@ function MainApp({ user, isAdmin, onAuthChange }: { user: PublicUser; isAdmin: b
           {page === 'accounts' && <AccountsPage lookups={l} onLookupsChanged={lookups.reload} />}
           {page === 'recap' && <RecapPage lookups={l} />}
           {page === 'wealth' && <WealthPage />}
-          {page === 'registry' && <RegistryPage lookups={l} onLookupsChanged={lookups.reload} />}
+          {page === 'registry' && <RegistryPage lookups={l} onLookupsChanged={lookups.reload} isAdmin={isAdmin} />}
           {page === 'settings' && <SettingsPage dataVersion={epoch} isAdmin={isAdmin} onDataChanged={refresh} />}
           {page === 'profile' && <ProfilePage user={user} onChanged={onAuthChange} />}
         </main>

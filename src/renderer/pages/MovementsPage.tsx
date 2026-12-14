@@ -3,7 +3,7 @@ import type { ChartConfiguration } from 'chart.js';
 import type { EntityKey } from '../../shared/entities';
 import type { Lookups } from '../../shared/types';
 import { ChartCanvas } from '../components/ChartCanvas';
-import { SavingsCharts } from '../components/SavingsCharts';
+import { AmountCharts } from '../components/SavingsCharts';
 import { ColumnPicker } from '../components/ColumnPicker';
 import { EntityManager, entityPickerGroup } from '../components/EntityManager';
 import { PeriodFilterBar } from '../components/PeriodFilter';
@@ -132,7 +132,7 @@ export function MovementsPage({ kind, lookups }: Props) {
         importable={kind === 'expense'}
         onChanged={() => setVersion((v) => v + 1)}
       />
-      {kind === 'saving' && <SavingsCharts period={period} search={search} version={version} />}
+      {(kind === 'saving' || kind === 'investment') && <AmountCharts kind={kind} period={period} search={search} version={version} />}
       {summary.data && <SummaryTables summary={summary.data} showCategories />}
       {chart && (
         <section className="card">

@@ -118,3 +118,11 @@ Dal menu **Analisi** (dopo Anagrafiche) scrivi una query SQL di sola lettura (SE
 
 ## Impostazioni
 Divise in schede: Info, Backup automatico, Esporta/Importa database (CSV) e Database MySQL (le ultime tre per gli amministratori).
+
+## Anagrafiche
+In ordine: Gruppi di categorie, Categorie, **Valute**, Pagatori e **app_settings**. Le valute si aggiungono e si modificano (il codice no); una valuta in uso non si elimina. **app_settings** (solo amministratori) contiene anche le **colonne nascoste di default** di ogni sezione (`columns.default:…`), che si cambiano spuntando le colonne.
+
+## Investimenti e Conti
+- **Investimenti**: sotto la tabella una torta per nome o per conto e barre per anno (investito nell'anno e totale con gli anni precedenti).
+- **Conti**: barra di ricerca (nome, banca, IBAN, BIC/SWIFT…) e menu «Colonne».
+- **Recap**: la tabella parte dall'anno più recente.

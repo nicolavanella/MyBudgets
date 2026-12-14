@@ -530,3 +530,33 @@ export interface SavedQuery {
   sql: string;
   updatedAt: string;
 }
+
+// ───────────── Anagrafiche: valute e impostazioni; colonne; grafici Investimenti ─────────────
+
+export interface CurrencyRow {
+  code: string;
+  name: string;
+  symbol: string;
+  /** Quante voci (conti, spese, entrate, risparmi, investimenti, trasferimenti) la usano. */
+  inUse: number;
+}
+
+export interface AppSettingRow {
+  key: string;
+  value: string | null;
+  updatedAt: string | null;
+}
+
+/** Colonne nascoste in vigore: la scelta dell'utente (`custom`) o i predefiniti della sezione. */
+export interface ColumnPreferencesResult {
+  hidden: string[];
+  defaults: string[];
+  custom: boolean;
+}
+
+export interface InvestmentsCharts {
+  byName: SavingsSlice[];
+  byAccount: SavingsSlice[];
+  /** Per ogni anno: investito nell'anno e totale con gli anni precedenti. In futuro il totale potrà includere i guadagni. */
+  yearly: { year: number; invested: number; cumulative: number }[];
+}
