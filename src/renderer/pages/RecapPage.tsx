@@ -27,12 +27,13 @@ export function RecapPage() {
       <h2>Recap</h2>
       {error && <p className="error">{error}</p>}
       <section className="card">
-        <div className="table-wrap">
+        <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>Anno</th><th>Entrate</th><th>Entrate P0</th><th>Entrate altre</th><th>Spese</th><th>Spese P0</th><th>Spese P1</th>
-                <th>Risparmi</th><th>Investimenti</th><th>Patrimonio</th><th>Spese %</th><th>Risp. %</th><th>Inv. %</th><th>Tasso risparmio</th>
+                <th>Anno</th>
+                {['Entrate', 'Entrate P0', 'Entrate altre', 'Spese', 'Spese P0', 'Spese P1', 'Risparmi', 'Investimenti', 'Patrimonio',
+                  'Spese %', 'Risp. %', 'Inv. %', 'Tasso risparmio'].map((h) => <th key={h} className="num">{h}</th>)}
               </tr>
             </thead>
             <tbody>

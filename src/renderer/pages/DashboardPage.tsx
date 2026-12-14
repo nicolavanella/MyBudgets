@@ -51,7 +51,7 @@ export function DashboardPage() {
       <PeriodFilterBar value={period} onChange={setPeriod} />
       {error && <p className="error">{error}</p>}
       <table className="summary" data-testid="dashboard-totals">
-        <thead><tr><th>Voce</th><th>Importo</th></tr></thead>
+        <thead><tr><th>Voce</th><th className="num">Importo</th></tr></thead>
         <tbody>
           {rows.map(([label, value, cls]) => (
             <tr key={label} className={cls}><td>{label}</td><td className="num" data-testid={`total-${label}`}>{formatMoney(value ?? 0)}</td></tr>

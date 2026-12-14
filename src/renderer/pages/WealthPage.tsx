@@ -57,8 +57,9 @@ export function WealthPage() {
 
       <section className="card">
         {error && <p className="error">{error}</p>}
+        <div className="table-scroll">
         <table>
-          <thead><tr><th>Anno</th><th>Movimentato</th><th>Importo</th><th>Min</th><th>Max</th><th /></tr></thead>
+          <thead><tr><th>Anno</th><th className="num">Movimentato</th><th className="num">Importo</th><th className="num">Min</th><th className="num">Max</th><th className="actions" /></tr></thead>
           <tbody>
             {(data ?? []).map((r) => (
               <tr key={r.year}>
@@ -76,6 +77,7 @@ export function WealthPage() {
             {data && data.length === 0 && <tr><td colSpan={6} className="empty">Nessun dato</td></tr>}
           </tbody>
         </table>
+        </div>
       </section>
       {editing && <WealthEditModal row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </div>

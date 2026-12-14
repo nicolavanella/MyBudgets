@@ -79,6 +79,7 @@ export function MovementsPage({ kind, lookups }: Props) {
         lookups={lookups}
         period={period}
         sumField={cfg.sumField}
+        exportable={kind !== 'expense'}
         onChanged={() => setVersion((v) => v + 1)}
       />
       {summary.data && <SummaryTables summary={summary.data} showCategories={kind === 'expense'} />}

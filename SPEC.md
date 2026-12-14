@@ -1,13 +1,14 @@
 # SPEC — myBudgets (versione Electron)
 
-**Versione specifiche:** 0.3 — allineata al rilascio 0.1.0 dell'app
-**Data:** 2026-11-07
+**Versione specifiche:** 0.4 — allineata al rilascio 0.2.0 dell'app
+**Data:** 2026-11-08
 
 ## 1. Obiettivo
 Replicare in un'app desktop Electron le funzionalità dell'app PHP (myBudgets-PHP),
 aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove.
 
 - **Fase 1 (rilascio 0.1.0, completata):** parità funzionale (escluso ETF) + CRUD completo.
+- **Rilascio 0.2.0:** leggibilità delle tabelle, tema chiaro/scuro, esportazione CSV delle entità.
 - **Fase 2 (futura):** sezione ETF, login, nuove funzioni.
 
 ## 2. Funzionalità
@@ -23,10 +24,13 @@ aggiungendo modifica e cancellazione, per poi migliorarla e svilupparne di nuove
 | F6 | Investimenti | `investments.php` | Elenco con filtro e totale | ✅ |
 | F7 | Recap | `recap.php` | Riepilogo annuale con percentuali e grafico | ✅ |
 | F8 | Patrimonio | `wealth.php` | Salvataggio annuale con min/max storici, elenco | ✅ |
-| F9 | Import/Export CSV | `import_process.php`, `export_process.php` | Export/import delle spese | ✅ |
+| F9 | Import/Export CSV delle spese | `import_process.php`, `export_process.php` | Export/import delle spese (da Impostazioni, formato dell'app PHP) | ✅ |
 | F10 | Modifica e cancellazione | — (nuovo) | Update/Delete per conti, trasferimenti, spese, entrate, risparmi, investimenti, patrimonio, categorie, gruppi, pagatori | ✅ |
 | F11 | Utente corrente configurabile | — (nuovo) | `UserContext` unica sorgente di `userID` (default 3; env `MYBUDGETS_USER_ID` o `config.json`) | ✅ |
 | F12 | Importazione da MySQL | — (nuovo) | Copia in SQLite di tutti i dati del DB MySQL, preservando gli id | ✅ (vedi §7) |
+| F13 | Esportazione CSV delle entità | — (nuovo, 0.2.0) | Pulsante «Esporta CSV» su Entrate, Risparmi, Investimenti, Conti e Trasferimenti. File con `id` + tutti i campi + colonne con i **nomi** leggibili (categoria, conto, pagatore); per i Conti anche `currentAmount`. Rispetta il periodo selezionato nella pagina (per Conti e Trasferimenti, privi di filtro, esporta tutto). Nome file `entrate-AAAA-MM-GG.csv`, UTF-8 con BOM | ✅ |
+| F14 | Tema chiaro/scuro | — (nuovo, 0.2.0) | Selettore Automatico (segue il sistema) / Chiaro / Scuro in testata; scelta ricordata; vale per pagine, tabelle, finestre e grafici (ridisegnati) | ✅ |
+| F15 | Leggibilità delle tabelle | — (nuovo, 0.2.0) | Titoli allineati ai valori (numeri e importi a destra), righe alternate, altezza massima di intestazione + 10 righe con scorrimento e intestazione fissa; testi lunghi su una riga con puntini e testo completo nel tooltip | ✅ |
 
 ### 2.2 Fuori ambito (rimandato)
 - Sezione ETF (`etf*.php`, `addEtf.php`, `updateEtfPrices.php`, `testYahoo.php`, `prezzi_storici.json`).
@@ -86,6 +90,11 @@ Renderer (React)  --IPC 'api'-->  main/api.ts  -->  repository  -->  Database (i
 - Nessun installer/pacchetto distribuibile (solo `npm start`).
 - Non c'è conversione di valuta (come nell'app PHP): i totali sommano gli importi indipendentemente dalla valuta.
 - Il passaggio di SQLite → MySQL come database principale non è ancora disponibile (serve uno schema MySQL e le migrazioni per il dialetto MySQL); l'architettura lo prevede.
+
+### Note di 0.2.0
+- L'altezza a 10 righe vale per tutte le tabelle generate dall'app (Entrate, Spese, Risparmi, Investimenti, Conti, Trasferimenti, Anagrafiche) più Recap e Patrimonio; la tabella dei movimenti di un conto e le tabelle di riepilogo non sono limitate.
+- Le Spese non hanno il pulsante «Esporta CSV» nella tabella: restano esportabili da Impostazioni, nel formato dell'app PHP (compatibile con l'import).
+- Il tema è una preferenza della finestra (localStorage), non dei dati: non dipende dall'utente.
 
 ## 8. Vincoli
 - Interfaccia e messaggi in italiano.

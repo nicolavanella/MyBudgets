@@ -10,7 +10,7 @@ export function SummaryTables({ summary, showCategories = true }: { summary: Sum
         <section className="card">
           <h3>Per categoria</h3>
           <table>
-            <thead><tr><th>Categoria</th><th>Voci</th><th>Totale</th><th>Media/mese</th><th>%</th></tr></thead>
+            <thead><tr><th>Categoria</th><th className="num">Voci</th><th className="num">Totale</th><th className="num">Media/mese</th><th className="num">%</th></tr></thead>
             <tbody>
               {summary.byCategory.map((c) => (
                 <tr key={c.categoryID}>
@@ -28,7 +28,7 @@ export function SummaryTables({ summary, showCategories = true }: { summary: Sum
       <section className="card">
         <h3>Per priorità</h3>
         <table>
-          <thead><tr><th>Tipo</th><th>Voci</th><th>Totale</th><th>Media/mese</th><th>%</th></tr></thead>
+          <thead><tr><th>Tipo</th><th className="num">Voci</th><th className="num">Totale</th><th className="num">Media/mese</th><th className="num">%</th></tr></thead>
           <tbody>
             {([['Principali', principali], ['Extra', extra]] as const).map(([label, l]) => (
               <tr key={label}>

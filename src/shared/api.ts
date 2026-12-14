@@ -31,6 +31,8 @@ export interface ApiContract {
   deleteWealth(year: number): Promise<void>;
 
   exportExpensesCsv(): Promise<CsvExportResult>;
+  /** Esporta Entrate, Risparmi, Investimenti, Conti o Trasferimenti (con nomi leggibili). */
+  exportEntityCsv(key: EntityKey, period?: Period): Promise<CsvExportResult>;
   importExpensesCsv(text: string): Promise<CsvImportResult>;
   importFromMysql(config: MysqlConnectionConfig): Promise<MysqlImportResult>;
 }

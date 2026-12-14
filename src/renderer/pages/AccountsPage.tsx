@@ -27,6 +27,7 @@ export function AccountsPage({ lookups, onLookupsChanged }: { lookups: Lookups; 
         key={`accounts-${version}`}
         entityKey="account"
         lookups={lookups}
+        exportable
         loadRows={() => api.getAccountsWithBalance() as never}
         extraColumns={[{
           key: 'currentAmount',
@@ -46,7 +47,7 @@ export function AccountsPage({ lookups, onLookupsChanged }: { lookups: Lookups; 
         <section className="card" data-testid="movements">
           <h3>Movimenti — {selected.name}</h3>
           <table>
-            <thead><tr><th>Data</th><th>Tipo</th><th>Nome</th><th>Descrizione</th><th>Importo</th></tr></thead>
+            <thead><tr><th>Data</th><th>Tipo</th><th>Nome</th><th>Descrizione</th><th className="num">Importo</th></tr></thead>
             <tbody>
               {(movements.data ?? []).map((m) => (
                 <tr key={`${m.kind}-${m.id}`}>
@@ -60,7 +61,7 @@ export function AccountsPage({ lookups, onLookupsChanged }: { lookups: Lookups; 
         </section>
       )}
 
-      <EntityManager entityKey="accounttransfer" lookups={lookups} onChanged={changed} />
+      <EntityManager entityKey="accounttransfer" lookups={lookups} onChanged={changed} exportable />
     </div>
   );
 }

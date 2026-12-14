@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ENTITIES, type EntityKey, type FieldMeta } from '../../shared/entities';
 import type { Lookups, Period, Row } from '../../shared/types';
-import { api, errorMessage } from '../lib/api';
+import { api, errorMessage, files } from '../lib/api';
 import { formatDate, formatMoney, formatNumber, lookupLabel } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { EntityFormModal } from './EntityFormModal';
@@ -26,6 +26,8 @@ interface Props {
   onRowClick?: (row: Row) => void;
   selectedId?: number;
   title?: string;
+  /** Mostra il pulsante «Esporta CSV» (esporta il periodo corrente, se presente). */
+  exportable?: boolean;
 }
 
 /**
@@ -33,7 +35,7 @@ interface Props {
  * Tabella e form sono generati dai metadati condivisi in `ENTITIES`.
  */
 export function EntityManager({
-  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title,
+  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable,
 }: Props) {
   const meta = ENTITIES[entityKey];
   const periodKey = period ? `${period.filter}-${period.month}-${period.year}` : '';
@@ -43,6 +45,7 @@ export function EntityManager({
   );
   const [editing, setEditing] = useState<{ row?: Row } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   const columns = useMemo(
     () => meta.listColumns.map((name) => meta.fields.find((f) => f.name === name) as FieldMeta),
@@ -70,12 +73,27 @@ export function EntityManager({
     }
   }
 
+  async function exportCsv() {
+    try {
+      const res = await api.exportEntityCsv(entityKey, period);
+      const saved = await files.save(res.suggestedName, res.csv);
+      setMessage(null);
+      setInfo(saved ? `CSV salvato: ${res.count} ${res.count === 1 ? 'riga' : 'righe'}.` : null);
+    } catch (err) {
+      setInfo(null);
+      setMessage(errorMessage(err));
+    }
+  }
+
+  const isNumeric = (f: FieldMeta) => f.type === 'number' || f.type === 'int';
+
   const cell = (f: FieldMeta, row: Row): ReactNode => {
     const v = row[f.name];
     if (f.type === 'select') return lookupLabel(lookups, f.lookup, v);
     if (f.type === 'date') return formatDate(v);
     if (f.type === 'bool') return Number(v) ? '✓' : '';
     if (f.type === 'number') return formatMoney(v, String(row.currency ?? 'EUR'));
+    if (f.type === 'int') return v === null || v === undefined ? '' : String(v);
     return v === null || v === undefined ? '' : String(v);
   };
 
@@ -85,17 +103,23 @@ export function EntityManager({
     <section className="card" data-testid={`manager-${entityKey}`}>
       <div className="card-head">
         <h3>{title ?? meta.labelPlural}</h3>
-        <button className="primary" onClick={() => setEditing({})} data-testid={`new-${entityKey}`}>＋ Nuovo/a</button>
+        <div className="buttons">
+          {exportable && (
+            <button onClick={exportCsv} data-testid={`export-${entityKey}`}>⭳ Esporta CSV</button>
+          )}
+          <button className="primary" onClick={() => setEditing({})} data-testid={`new-${entityKey}`}>＋ Nuovo/a</button>
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
       {message && <p className="error" role="alert">{message}</p>}
-      <div className="table-wrap">
+      {info && <p className="info" data-testid={`export-info-${entityKey}`}>{info}</p>}
+      <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              {columns.map((f) => <th key={f.name}>{f.label}</th>)}
-              {extraColumns.map((c) => <th key={c.key}>{c.label}</th>)}
-              <th />
+              {columns.map((f) => <th key={f.name} className={isNumeric(f) ? 'num' : undefined}>{f.label}</th>)}
+              {extraColumns.map((c) => <th key={c.key} className="num">{c.label}</th>)}
+              <th className="actions" />
             </tr>
           </thead>
           <tbody>
@@ -105,7 +129,12 @@ export function EntityManager({
                 className={[onRowClick ? 'clickable' : '', selectedId === row.id ? 'selected' : ''].join(' ')}
                 onClick={() => onRowClick?.(row)}
               >
-                {columns.map((f) => <td key={f.name} className={f.type === 'number' ? 'num' : undefined}>{cell(f, row)}</td>)}
+                {columns.map((f) => {
+                  const content = cell(f, row);
+                  return isNumeric(f)
+                    ? <td key={f.name} className="num">{content}</td>
+                    : <td key={f.name} className="text" title={typeof content === 'string' ? content : undefined}>{content}</td>;
+                })}
                 {extraColumns.map((c) => <td key={c.key} className="num">{c.render(row)}</td>)}
                 <td className="actions" onClick={(e) => e.stopPropagation()}>
                   <button title="Modifica" aria-label="Modifica" onClick={() => setEditing({ row })}>✎</button>
@@ -117,11 +146,9 @@ export function EntityManager({
               <tr><td colSpan={columns.length + extraColumns.length + 1} className="empty">Nessun elemento</td></tr>
             )}
           </tbody>
-          {total !== null && rows && rows.length > 0 && (
-            <tfoot><tr><td colSpan={columns.length + extraColumns.length + 1}><b>Totale: {formatNumber(total)}</b></td></tr></tfoot>
-          )}
         </table>
       </div>
+      {total !== null && rows && rows.length > 0 && <div className="table-total">Totale: {formatNumber(total)}</div>}
       {editing && (
         <EntityFormModal meta={meta} lookups={lookups} initial={editing.row} onSave={save} onCancel={() => setEditing(null)} />
       )}

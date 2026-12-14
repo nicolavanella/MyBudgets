@@ -15,6 +15,12 @@ Il database SQLite si trova nella cartella dati dell'app (visibile in *Impostazi
 Al primo avvio è vuoto: crea prima gruppi e categorie in *Anagrafiche* e un conto in *Conti*,
 oppure importa i dati esistenti da *Impostazioni → Importa da MySQL*.
 
+## Funzioni principali
+Home, Entrate, Spese, Risparmi, Investimenti, Conti (con movimenti e trasferimenti), Recap, Patrimonio, Anagrafiche, Impostazioni.
+- Tema **Automatico / Chiaro / Scuro** dal selettore in alto a destra.
+- Pulsante **Esporta CSV** su Entrate, Risparmi, Investimenti, Conti e Trasferimenti (rispetta il periodo selezionato).
+- Le tabelle mostrano al massimo 10 righe, poi scorrono.
+
 ## Configurazione
 | Variabile / file | Effetto |
 |---|---|

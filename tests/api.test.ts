@@ -63,6 +63,14 @@ describe('flusso completo via API (F1-F10)', () => {
     expect((await api.getSummary('expense', OCT)).count).toBe(0);
   });
 
+  it('esporta in CSV le entità richieste e rifiuta le altre', async () => {
+    const csv = await api.exportEntityCsv('account');
+    expect(csv.count).toBe(2);
+    expect(csv.csv.split('\r\n')[0]).toContain('currentAmount');
+    await expect(api.exportEntityCsv('hack' as never)).rejects.toThrow(/Entità sconosciuta/);
+    await expect(api.exportEntityCsv('income', { filter: 'boh' } as never)).rejects.toThrow(/Periodo/);
+  });
+
   it('export e import CSV', async () => {
     await api.createEntity('expense', { date: '2026-10-05', name: 'A', categoryID: f.catExtra, accountID: f.accountA, amount: 1, currency: 'EUR' });
     const { csv, count } = await api.exportExpensesCsv();

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ThemeToggle } from './components/ThemeToggle';
 import { api } from './lib/api';
 import { useAsync } from './lib/useAsync';
 import { AccountsPage } from './pages/AccountsPage';
@@ -30,12 +31,13 @@ export function App() {
     <div className="container">
       <header>
         <h1>MyBudgets</h1>
+        {info.data && <small>Utente: {info.data.username} (ID {info.data.userId})</small>}
+        <ThemeToggle />
         <nav data-testid="nav">
           {PAGES.map(([id, label]) => (
             <button key={id} className={page === id ? 'primary' : ''} onClick={() => setPage(id)}>{label}</button>
           ))}
         </nav>
-        {info.data && <small>Utente: {info.data.username} (ID {info.data.userId})</small>}
       </header>
       {lookups.error && <p className="error">{lookups.error}</p>}
       {l && (

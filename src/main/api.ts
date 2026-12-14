@@ -9,6 +9,7 @@ import { LookupRepository } from './repositories/lookupRepository';
 import { ReportRepository } from './repositories/reportRepository';
 import { WealthRepository } from './repositories/wealthRepository';
 import { exportExpensesCsv, importExpensesCsv } from './services/csvService';
+import { exportEntityCsv } from './services/entityCsvExport';
 import { importFromDatabase } from './services/mysqlImporter';
 import { ensureUserExists, type UserContext } from './userContext';
 
@@ -79,6 +80,8 @@ export function createApi(deps: ApiDependencies): ApiContract {
     deleteWealth: (year) => wealth.delete(uid(), Number(year)),
 
     exportExpensesCsv: () => exportExpensesCsv(db, uid(), now()),
+    exportEntityCsv: async (key, period) =>
+      exportEntityCsv(db, uid(), assertEntity(key), period ? assertPeriod(period) : undefined, now()),
     importExpensesCsv: (text) => importExpensesCsv(db, uid(), String(text)),
 
     async importFromMysql(config) {
