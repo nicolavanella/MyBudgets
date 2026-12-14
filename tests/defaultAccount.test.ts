@@ -82,6 +82,26 @@ describe('conto predefinito per entrate e spese (F32)', () => {
     expect((await flags(f.userId)).some((a) => a.isDefaultIncome === 1)).toBe(false);
   });
 
+  it('anche Risparmi e Investimenti hanno il proprio conto predefinito, indipendente dagli altri (F32)', async () => {
+    await crud.update('account', f.userId, f.accountA, { isDefaultSaving: true, isDefaultIncome: true });
+    await crud.update('account', f.userId, f.accountB, { isDefaultInvestment: true, isDefaultSaving: true });
+    expect(await f.db.query('SELECT `id`,`isDefaultIncome`,`isDefaultSaving`,`isDefaultInvestment` FROM `account` WHERE `userID` = ? ORDER BY `id`', [f.userId])).toEqual([
+      { id: f.accountA, isDefaultIncome: 1, isDefaultSaving: 0, isDefaultInvestment: 0 },
+      { id: f.accountB, isDefaultIncome: 0, isDefaultSaving: 1, isDefaultInvestment: 1 },
+    ]);
+    const l = await new LookupRepository(f.db).getAll(f.userId);
+    expect(l.accounts.find((a) => a.id === f.accountB)).toMatchObject({ isDefaultSaving: 1, isDefaultInvestment: 1 });
+  });
+
+  it('la tabella dei conti non mostra flag, IBAN e BIC/SWIFT, che restano nel form', async () => {
+    const { ENTITIES } = await import('../src/shared/entities');
+    const { listColumns, fields } = ENTITIES.account;
+    expect(listColumns).toEqual(['name', 'description', 'start_amount', 'bank']);
+    for (const name of ['iban', 'BIC_SWIFT', 'isDefaultIncome', 'isDefaultExpense', 'isDefaultSaving', 'isDefaultInvestment']) {
+      expect(fields.map((x) => x.name)).toContain(name);
+    }
+  });
+
   it('i lookups espongono i flag (la UI li usa per preselezionare il conto)', async () => {
     await crud.update('account', f.userId, f.accountB, { isDefaultExpense: true });
     const l = await new LookupRepository(f.db).getAll(f.userId);
@@ -103,8 +123,8 @@ describe('migrazione 6 su un database esistente', () => {
     await runMigrations(db, SQLITE_MIGRATIONS.filter((m) => m.version < 6));
     await db.execute("INSERT INTO `user` (`id`,`username`,`fullname`,`email`,`password`,`role`) VALUES (3,'m','m','m@t.it','x','user')");
     await db.execute("INSERT INTO `account` (`userID`,`name`,`currency`,`start_amount`) VALUES (3,'Vecchio','EUR',10)");
-    expect(await runMigrations(db, SQLITE_MIGRATIONS)).toEqual([6]);
-    expect(await db.queryOne('SELECT `name`,`start_amount`,`isDefaultIncome`,`isDefaultExpense` FROM `account`')).toEqual({ name: 'Vecchio', start_amount: 10, isDefaultIncome: 0, isDefaultExpense: 0 });
+    expect(await runMigrations(db, SQLITE_MIGRATIONS)).toEqual([6, 7]);
+    expect(await db.queryOne('SELECT `name`,`start_amount`,`isDefaultIncome`,`isDefaultExpense`,`isDefaultSaving`,`isDefaultInvestment` FROM `account`')).toEqual({ name: 'Vecchio', start_amount: 10, isDefaultIncome: 0, isDefaultExpense: 0, isDefaultSaving: 0, isDefaultInvestment: 0 });
     const names = (await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'")).map((r) => r.name);
     expect(names).toEqual(expect.arrayContaining(['crypto', 'crypto_price']));
     await db.close();

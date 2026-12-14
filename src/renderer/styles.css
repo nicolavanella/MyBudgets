@@ -184,3 +184,14 @@ tr.nested td { background: var(--row-alt) !important; font-size: 13px; }
 .chart-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-bottom: 16px; }
 .chart-grid .card { margin: 0; }
 @media (max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } }
+
+/* ===== Selettore colonne ===== */
+.column-picker { position: relative; display: inline-block; }
+.column-picker-menu {
+  position: absolute; z-index: 30; right: 0; top: calc(100% + 4px); min-width: 220px; max-height: 70vh; overflow-y: auto; padding: 8px 12px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.column-picker-menu fieldset { border: 0; margin: 0 0 6px; padding: 0; }
+.column-picker-menu legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }
+.column-option { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; white-space: nowrap; }
+.link-button { background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 12px; }

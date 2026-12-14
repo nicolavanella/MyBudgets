@@ -1,26 +1,81 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { EtfOperation, EtfOperationInput, EtfPosition } from '../../shared/types';
+import { ColumnPicker } from '../components/ColumnPicker';
+import { ColumnTable, toPickerGroup, type TableColumn } from '../components/ColumnTable';
 import { EtfCharts } from '../components/EtfCharts';
 import { EtfOperationForm } from '../components/EtfOperationForm';
 import { EtfPricesDialog } from '../components/EtfPricesDialog';
 import { PeriodFilterBar } from '../components/PeriodFilter';
 import { SearchBox } from '../components/SearchBox';
-import { SortableTh } from '../components/SortableTh';
 import { api, errorMessage, files } from '../lib/api';
 import { defaultPeriod, formatDate, formatMoney, formatNumber, formatPrice, formatQuantity } from '../lib/format';
 import { sortRows, type SortValue } from '../lib/sort';
 import { useAsync } from '../lib/useAsync';
+import { useColumnPrefs } from '../lib/useColumnPrefs';
 import { useDebounced } from '../lib/useDebounced';
 import { useSort } from '../lib/useSort';
 
 type View = 'operations' | 'groups';
 
 const TYPE_LABEL = { ACQUISTO: 'Acquisto', VENDITA: 'Vendita' } as const;
+const plClass = (n: number | null) => (n === null ? '' : n >= 0 ? 'positive' : 'negative');
+
+/** Colonne della tabella Posizioni. */
+const POSITION_COLUMNS: TableColumn<EtfPosition>[] = [
+  { key: 'instrument', label: 'ISIN / Strumento', sortKey: 'titolo', locked: true, title: (p) => `${p.titolo} (${p.isin})`,
+    cell: (p) => <><b>{p.titolo}</b><br /><small className="muted">{p.isin}{p.symbol ? ` · ${p.symbol}` : ''}</small></> },
+  { key: 'quantity', label: 'Q.tà', numeric: true, testId: 'etf-position-quantity', cell: (p) => formatQuantity(p.quantity) },
+  { key: 'broker', label: 'Broker', cell: (p) => p.broker },
+  { key: 'tags', label: 'Tags', title: (p) => p.tags, cell: (p) => p.tags },
+  { key: 'invested', label: 'Investito', numeric: true, testId: 'etf-position-invested', cell: (p) => formatMoney(p.invested) },
+  { key: 'value', label: 'Valore', numeric: true, testId: 'etf-position-value', cell: (p) => (p.value === null ? '—' : formatMoney(p.value)) },
+  { key: 'price', label: 'Prezzo e Data quotazione', numeric: true, testId: 'etf-position-price', cellClass: () => 'price-cell', cell: (p) => <PriceCell p={p} /> },
+  { key: 'pl', label: 'P/L', numeric: true, testId: 'etf-position-pl', cellClass: (p) => plClass(p.pl),
+    cell: (p) => (p.pl === null ? '—' : <>{formatMoney(p.pl)} {p.plPct !== null && <small>({p.plPct > 0 ? '+' : ''}{formatNumber(p.plPct)}%)</small>}</>) },
+];
+
+/** Colonne della tabella Operazioni (elenco piatto). */
+const OPERATION_COLUMNS: TableColumn<EtfOperation>[] = [
+  { key: 'date', label: 'Data', sortKey: 'data_operazione', locked: true, cell: (o) => formatDate(o.data_operazione) },
+  { key: 'type', label: 'Operazione', sortKey: 'operazione', cell: (o) => <span className={`badge ${o.operazione === 'ACQUISTO' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operazione]}</span> },
+  { key: 'instrument', label: 'ISIN / Strumento', sortKey: 'titolo', locked: true, title: (o) => `${o.titolo} (${o.isin})`,
+    cell: (o) => <><b>{o.titolo}</b><br /><small className="muted">{o.isin}</small></> },
+  { key: 'broker', label: 'Broker', cell: (o) => o.broker },
+  { key: 'quantity', label: 'Q.tà', sortKey: 'quantita', numeric: true, cell: (o) => formatQuantity(o.quantita) },
+  { key: 'price', label: 'Prezzo', sortKey: 'prezzo', numeric: true, cell: (o) => formatPrice(o.prezzo) },
+  { key: 'subtotal', label: 'Subtotale', sortKey: 'sub_totale', numeric: true, cell: (o) => formatMoney(o.sub_totale) },
+  { key: 'fx', label: 'Cambio', sortKey: 'cambio', numeric: true, cell: (o) => (o.cambio === null ? '' : formatQuantity(o.cambio)) },
+  { key: 'fee', label: 'Commissione', sortKey: 'commissione', numeric: true, cell: (o) => formatMoney(o.commissione) },
+  { key: 'total', label: 'Totale', sortKey: 'totale', numeric: true, cell: (o) => <b>{formatMoney(o.totale)}</b> },
+  { key: 'tags', label: 'Tags', title: (o) => o.tags ?? '', cell: (o) => o.tags },
+];
+
+/** Colonne della vista Raggruppate: la riga del gruppo e, per ciascuna, la cella delle operazioni annidate. */
+const sign = (o: EtfOperation) => (o.operazione === 'VENDITA' ? '−' : '');
+const GROUP_COLUMNS: TableColumn<EtfPosition, EtfOperation>[] = [
+  { key: 'instrument', label: 'ISIN / Strumento', sortKey: 'titolo', locked: true, title: (g) => `${g.titolo} (${g.isin})`,
+    cell: (g) => <><b>{g.titolo}</b><br /><small className="muted">{g.isin}</small></>,
+    nested: (o) => <>{formatDate(o.data_operazione)} · <span className={`badge ${o.operazione === 'ACQUISTO' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operazione]}</span></> },
+  { key: 'broker', label: 'Broker', cell: (g) => g.broker },
+  { key: 'tags', label: 'Tags', title: (g) => g.tags, cell: (g) => g.tags },
+  { key: 'quantity', label: 'Q.tà', numeric: true, cell: (g) => formatQuantity(g.quantity), nested: (o) => <>{sign(o)}{formatQuantity(o.quantita)}</> },
+  { key: 'invested', label: 'Investito', numeric: true, cell: (g) => formatMoney(g.invested), nested: (o) => <>{sign(o)}{formatMoney(o.totale)}</> },
+  { key: 'fees', label: 'Commissioni', sortKey: 'commissions', numeric: true, cell: (g) => formatMoney(g.commissions), nested: (o) => formatMoney(o.commissione) },
+  { key: 'avgPrice', label: 'Prezzo medio', numeric: true, cell: (g) => (g.avgPrice ? formatPrice(g.avgPrice) : '—'), nested: (o) => formatPrice(o.prezzo) },
+  { key: 'operations', label: 'Operazioni', numeric: true, cell: (g) => g.operations },
+];
+
+const PICKER_GROUPS = [
+  toPickerGroup('positions', 'Posizioni', POSITION_COLUMNS),
+  toPickerGroup('operations', 'Operazioni', OPERATION_COLUMNS),
+  toPickerGroup('groups', 'Raggruppate', GROUP_COLUMNS),
+];
 
 /**
- * Sezione ETF: recap, tabella delle posizioni aperte (per ISIN + broker + tag), e sotto le operazioni
- * (elenco piatto oppure raggruppate con le operazioni espandibili, con uno switch). Tutto segue il filtro
- * Data (default «Tutto») e la ricerca. Le vendite riducono quantità e investito (vedi `etf/calc.ts`).
+ * Sezione ETF: recap, tabella delle posizioni aperte (per ISIN + broker + tag), le operazioni
+ * (elenco piatto oppure raggruppate con le operazioni espandibili, con uno switch) e in fondo i grafici.
+ * Tutto segue il filtro Data (default «Tutto») e la ricerca. Le colonne si possono nascondere dal menu «Colonne»
+ * (scelta salvata per utente). Le vendite riducono quantità e investito (vedi `etf/calc.ts`).
  */
 export function EtfPage() {
   const [period, setPeriod] = useState(defaultPeriod('all'));
@@ -33,6 +88,7 @@ export function EtfPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const columns = useColumnPrefs('etf');
 
   const overview = useAsync(
     () => api.getEtfOverview(period, search || undefined),
@@ -104,14 +160,14 @@ export function EtfPage() {
   const toggle = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const actionButtons = (op: EtfOperation) => (
-    <td className="actions" onClick={(e) => e.stopPropagation()}>
+    <>
       <button title="Modifica" aria-label="Modifica operazione" data-testid={`etf-edit-${op.id}`} onClick={() => setEditing({ op })}>✎</button>
       <button title="Elimina" aria-label="Elimina operazione" className="danger" data-testid={`etf-delete-${op.id}`} onClick={() => removeOperation(op)}>🗑</button>
-    </td>
+    </>
   );
 
   const recap = data?.recap;
-  const plClass = (n: number | null) => (n === null ? '' : n >= 0 ? 'positive' : 'negative');
+  const loaded = Boolean(data);
 
   return (
     <div>
@@ -126,6 +182,7 @@ export function EtfPage() {
 
       <PeriodFilterBar value={period} onChange={setPeriod}>
         <SearchBox value={searchText} onChange={setSearchText} placeholder="Cerca in strumento, ISIN, broker, tag, tipo, data…" />
+        <ColumnPicker groups={PICKER_GROUPS} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
       </PeriodFilterBar>
       {error && <p className="error" role="alert" data-testid="etf-error">{error}</p>}
       {overview.error && <p className="error">{overview.error}</p>}
@@ -143,47 +200,13 @@ export function EtfPage() {
         <div className="recap-card"><span>Valore attuale</span><b data-testid="etf-recap-value">{recap ? formatMoney(recap.value) : '—'}</b></div>
       </div>
 
-      {data && <EtfCharts positions={data.positions} />}
-
       <section className="card" data-testid="etf-positions">
         <div className="card-head"><h3>Posizioni</h3></div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <SortableTh label="ISIN / Strumento" sortKey="titolo" sort={positionsSort.sort} onSort={positionsSort.toggle} />
-                <SortableTh label="Q.tà" sortKey="quantity" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="Broker" sortKey="broker" sort={positionsSort.sort} onSort={positionsSort.toggle} />
-                <SortableTh label="Tags" sortKey="tags" sort={positionsSort.sort} onSort={positionsSort.toggle} />
-                <SortableTh label="Investito" sortKey="invested" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="Valore" sortKey="value" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="Prezzo e Data quotazione" sortKey="price" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="P/L" sortKey="pl" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-              </tr>
-            </thead>
-            <tbody>
-              {positions.map((p) => (
-                <tr key={p.key} data-testid="etf-position-row" data-isin={p.isin}>
-                  <td className="text" title={`${p.titolo} (${p.isin})`}>
-                    <b>{p.titolo}</b><br /><small className="muted">{p.isin}{p.symbol ? ` · ${p.symbol}` : ''}</small>
-                  </td>
-                  <td className="num" data-testid="etf-position-quantity">{formatQuantity(p.quantity)}</td>
-                  <td className="text">{p.broker}</td>
-                  <td className="text" title={p.tags}>{p.tags}</td>
-                  <td className="num" data-testid="etf-position-invested">{formatMoney(p.invested)}</td>
-                  <td className="num" data-testid="etf-position-value">{p.value === null ? '—' : formatMoney(p.value)}</td>
-                  <td className="num price-cell" data-testid="etf-position-price">
-                    <PriceCell p={p} />
-                  </td>
-                  <td className={`num ${plClass(p.pl)}`} data-testid="etf-position-pl">
-                    {p.pl === null ? '—' : <>{formatMoney(p.pl)} {p.plPct !== null && <small>({p.plPct > 0 ? '+' : ''}{formatNumber(p.plPct)}%)</small>}</>}
-                  </td>
-                </tr>
-              ))}
-              {data && positions.length === 0 && <tr><td colSpan={8} className="empty" data-testid="etf-positions-empty">Nessuna posizione aperta</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <ColumnTable
+          tableId="positions" columns={POSITION_COLUMNS} hidden={columns.hidden} sort={positionsSort.sort} onSort={positionsSort.toggle}
+          rows={positions} rowKey={(p) => p.key} rowTestId="etf-position-row" rowAttrs={(p) => ({ 'data-isin': p.isin })}
+          loaded={loaded} emptyText="Nessuna posizione aperta" emptyTestId="etf-positions-empty"
+        />
       </section>
 
       <section className="card" data-testid="etf-operations">
@@ -196,101 +219,28 @@ export function EtfPage() {
         </div>
 
         {view === 'operations' ? (
-          <div className="table-scroll">
-            <table data-testid="etf-operations-table">
-              <thead>
-                <tr>
-                  <SortableTh label="Data" sortKey="data_operazione" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Operazione" sortKey="operazione" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="ISIN / Strumento" sortKey="titolo" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Broker" sortKey="broker" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Q.tà" sortKey="quantita" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Prezzo" sortKey="prezzo" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Subtotale" sortKey="sub_totale" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Cambio" sortKey="cambio" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Commissione" sortKey="commissione" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Totale" sortKey="totale" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Tags" sortKey="tags" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <th className="actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {operations.map((o) => (
-                  <tr key={o.id} data-testid="etf-operation-row">
-                    <td>{formatDate(o.data_operazione)}</td>
-                    <td><span className={`badge ${o.operazione === 'ACQUISTO' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operazione]}</span></td>
-                    <td className="text" title={`${o.titolo} (${o.isin})`}><b>{o.titolo}</b><br /><small className="muted">{o.isin}</small></td>
-                    <td className="text">{o.broker}</td>
-                    <td className="num">{formatQuantity(o.quantita)}</td>
-                    <td className="num">{formatPrice(o.prezzo)}</td>
-                    <td className="num">{formatMoney(o.sub_totale)}</td>
-                    <td className="num">{o.cambio === null ? '' : formatQuantity(o.cambio)}</td>
-                    <td className="num">{formatMoney(o.commissione)}</td>
-                    <td className="num"><b>{formatMoney(o.totale)}</b></td>
-                    <td className="text" title={o.tags ?? ''}>{o.tags}</td>
-                    {actionButtons(o)}
-                  </tr>
-                ))}
-                {data && operations.length === 0 && <tr><td colSpan={12} className="empty">Nessuna operazione</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <ColumnTable
+            tableId="operations" testId="etf-operations-table" columns={OPERATION_COLUMNS} hidden={columns.hidden}
+            sort={operationsSort.sort} onSort={operationsSort.toggle}
+            rows={operations} rowKey={(o) => o.id} rowTestId="etf-operation-row" actions={actionButtons}
+            loaded={loaded} emptyText="Nessuna operazione"
+          />
         ) : (
-          <div className="table-scroll">
-            <table data-testid="etf-groups-table">
-              <thead>
-                <tr>
-                  <th />
-                  <SortableTh label="ISIN / Strumento" sortKey="titolo" sort={groupsSort.sort} onSort={groupsSort.toggle} />
-                  <SortableTh label="Broker" sortKey="broker" sort={groupsSort.sort} onSort={groupsSort.toggle} />
-                  <SortableTh label="Tags" sortKey="tags" sort={groupsSort.sort} onSort={groupsSort.toggle} />
-                  <SortableTh label="Q.tà" sortKey="quantity" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Investito" sortKey="invested" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Commissioni" sortKey="commissions" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Prezzo medio" sortKey="avgPrice" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Operazioni" sortKey="operations" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <th className="actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((g) => {
-                  const open = expanded.has(g.key);
-                  return (
-                    <Fragment key={g.key}>
-                      <tr className="clickable group-row" data-testid="etf-group-row" data-isin={g.isin} onClick={() => toggle(g.key)}>
-                        <td className="caret-cell" aria-hidden="true">{open ? '▾' : '▸'}</td>
-                        <td className="text" title={`${g.titolo} (${g.isin})`}><b>{g.titolo}</b><br /><small className="muted">{g.isin}</small></td>
-                        <td className="text">{g.broker}</td>
-                        <td className="text" title={g.tags}>{g.tags}</td>
-                        <td className="num">{formatQuantity(g.quantity)}</td>
-                        <td className="num">{formatMoney(g.invested)}</td>
-                        <td className="num">{formatMoney(g.commissions)}</td>
-                        <td className="num">{g.avgPrice ? formatPrice(g.avgPrice) : '—'}</td>
-                        <td className="num">{g.operations}</td>
-                        <td />
-                      </tr>
-                      {open && (opsByGroup.get(g.key) ?? []).map((o) => (
-                        <tr key={o.id} className="nested" data-testid="etf-nested-row">
-                          <td />
-                          <td className="text">{formatDate(o.data_operazione)} · <span className={`badge ${o.operazione === 'ACQUISTO' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operazione]}</span></td>
-                          <td /><td />
-                          <td className="num">{o.operazione === 'VENDITA' ? '−' : ''}{formatQuantity(o.quantita)}</td>
-                          <td className="num">{o.operazione === 'VENDITA' ? '−' : ''}{formatMoney(o.totale)}</td>
-                          <td className="num">{formatMoney(o.commissione)}</td>
-                          <td className="num">{formatPrice(o.prezzo)}</td>
-                          <td />
-                          {actionButtons(o)}
-                        </tr>
-                      ))}
-                    </Fragment>
-                  );
-                })}
-                {data && groups.length === 0 && <tr><td colSpan={10} className="empty">Nessuna operazione</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <ColumnTable<EtfPosition, EtfOperation>
+            tableId="groups" testId="etf-groups-table" columns={GROUP_COLUMNS} hidden={columns.hidden}
+            sort={groupsSort.sort} onSort={groupsSort.toggle}
+            rows={groups} rowKey={(g) => g.key} rowTestId="etf-group-row" rowAttrs={(g) => ({ 'data-isin': g.isin })}
+            expandable={{
+              isOpen: (g) => expanded.has(g.key), toggle: (g) => toggle(g.key),
+              children: (g) => opsByGroup.get(g.key) ?? [], childKey: (o) => o.id, childTestId: 'etf-nested-row',
+            }}
+            nestedActions={actionButtons}
+            loaded={loaded} emptyText="Nessuna operazione"
+          />
         )}
       </section>
+
+      {data && <EtfCharts positions={data.positions} />}
 
       {editing && data && (
         <EtfOperationForm initial={editing.op} instruments={data.instruments} brokers={data.brokers} onSave={saveOperation} onCancel={() => setEditing(null)} />

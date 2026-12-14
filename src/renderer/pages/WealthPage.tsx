@@ -1,13 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { WealthRow } from '../../shared/types';
 import { SortableTh } from '../components/SortableTh';
 import { api, errorMessage } from '../lib/api';
-import { formatNumber } from '../lib/format';
+import { formatMoney, formatNumber } from '../lib/format';
 import { sortRows } from '../lib/sort';
 import { useAsync } from '../lib/useAsync';
 import { useSort } from '../lib/useSort';
 
 const COMPONENTS = ['Cash', 'Risparmi', 'Investimenti', 'Crypto', 'Extra'] as const;
+const CRYPTO_INDEX = COMPONENTS.indexOf('Crypto');
 
 export function WealthPage() {
   const { data, error, reload } = useAsync(() => api.listWealth(), []);
@@ -18,6 +19,23 @@ export function WealthPage() {
   const [editing, setEditing] = useState<WealthRow | null>(null);
   const { sort, toggle } = useSort();
   const rows = useMemo(() => sortRows(data ?? [], sort, (r, key) => Number(r[key as keyof WealthRow])), [data, sort]);
+
+  // Valore attuale delle crypto (sezione Crypto): precompila il campo Crypto una sola volta, se è ancora vuoto.
+  const crypto = useAsync(() => api.getCryptoOverview(), []);
+  const cryptoValue = crypto.data?.recap.value ?? 0;
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !crypto.data) return;
+    prefilled.current = true;
+    if (cryptoValue > 0) {
+      setTotalOverride(null);
+      setParts((p) => (p[CRYPTO_INDEX] === '' ? p.map((v, j) => (j === CRYPTO_INDEX ? cryptoValue.toFixed(2) : v)) : p));
+    }
+  }, [crypto.data, cryptoValue]);
+  const fillCrypto = () => {
+    setTotalOverride(null);
+    setParts((p) => p.map((v, j) => (j === CRYPTO_INDEX ? cryptoValue.toFixed(2) : v)));
+  };
 
   const sum = parts.reduce((a, p) => a + (parseFloat(p) || 0), 0);
   const total = totalOverride ?? sum.toFixed(2);
@@ -49,6 +67,12 @@ export function WealthPage() {
               <input aria-label={label} type="number" step="0.01" value={parts[i]}
                 onChange={(e) => { setTotalOverride(null); setParts((p) => p.map((v, j) => (j === i ? e.target.value : v))); }} />
               <span className="muted">{totalNum > 0 ? formatNumber(((parseFloat(parts[i]) || 0) / totalNum) * 100) : '0,00'}%</span>
+              {i === CRYPTO_INDEX && cryptoValue > 0 && (
+                <small className="muted" data-testid="wealth-crypto-hint">
+                  Valore attuale della sezione Crypto: {formatMoney(cryptoValue)}{' '}
+                  <button type="button" className="link-button" data-testid="wealth-crypto-fill" onClick={fillCrypto}>Usa questo valore</button>
+                </small>
+              )}
             </label>
           ))}
           <label>

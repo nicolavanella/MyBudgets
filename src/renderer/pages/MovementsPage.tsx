@@ -3,7 +3,8 @@ import type { ChartConfiguration } from 'chart.js';
 import type { EntityKey } from '../../shared/entities';
 import type { Lookups } from '../../shared/types';
 import { ChartCanvas } from '../components/ChartCanvas';
-import { EntityManager } from '../components/EntityManager';
+import { ColumnPicker } from '../components/ColumnPicker';
+import { EntityManager, entityPickerGroup } from '../components/EntityManager';
 import { PeriodFilterBar } from '../components/PeriodFilter';
 import { SearchBox } from '../components/SearchBox';
 import { SummaryTables } from '../components/SummaryTables';
@@ -11,6 +12,7 @@ import { api } from '../lib/api';
 import { categoryBaseColor, priorityColor, shadesOf, typeColors } from '../lib/colors';
 import { defaultPeriod } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
+import { useColumnPrefs } from '../lib/useColumnPrefs';
 import { useDebounced } from '../lib/useDebounced';
 
 interface Props {
@@ -30,8 +32,13 @@ const PAGE: Record<Props['kind'], { title: string; filter: 'month' | 'year'; sum
  * La ricerca restringe tabella, totale, riepiloghi e grafici. I grafici usano i colori dei
  * gruppi di categorie (vedi `lib/colors`).
  */
+/** Colonne nascoste di partenza (finché l'utente non sceglie): nelle Entrate Note e Tag. */
+const DEFAULT_HIDDEN: Record<Props['kind'], string[]> = { expense: [], income: ['notes', 'tags'], saving: [], investment: [] };
+
 export function MovementsPage({ kind, lookups }: Props) {
   const cfg = PAGE[kind];
+  const columns = useColumnPrefs(kind, DEFAULT_HIDDEN[kind]);
+  const pickerGroups = useMemo(() => [entityPickerGroup(kind as EntityKey)], [kind]);
   const [period, setPeriod] = useState(defaultPeriod(cfg.filter));
   const [version, setVersion] = useState(0);
   const [searchText, setSearchText] = useState('');
@@ -111,12 +118,14 @@ export function MovementsPage({ kind, lookups }: Props) {
       <h2>{cfg.title}</h2>
       <PeriodFilterBar value={period} onChange={setPeriod}>
         <SearchBox value={searchText} onChange={setSearchText} placeholder={cfg.placeholder} />
+        <ColumnPicker groups={pickerGroups} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
       </PeriodFilterBar>
       <EntityManager
         entityKey={kind as EntityKey}
         lookups={lookups}
         period={period}
         search={search}
+        hiddenColumns={columns.hidden}
         sumField={cfg.sumField}
         exportable
         importable={kind === 'expense'}

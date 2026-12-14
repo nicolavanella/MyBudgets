@@ -9,7 +9,7 @@ import { cryptoRowMatches, parseSearchTerms } from '../repositories/search';
 import { stringifyCsv } from '../services/csv';
 import { mapPool } from '../services/pool';
 import { fetchYahooQuote, YAHOO_BASE_URL } from '../etf/yahoo';
-import { buildGroups, buildRecap, QUANTITY_EPSILON, type CryptoPriceInfo } from './calc';
+import { buildGroups, buildRecap, QUANTITY_EPSILON, recapByYear, type CryptoPriceInfo } from './calc';
 import { CryptoRepository, SYMBOL_RE } from './repository';
 
 export interface CryptoServiceDeps {
@@ -76,6 +76,12 @@ export class CryptoService {
       assets: [...assets.values()].sort((a, b) => a.name.localeCompare(b.name)),
       platforms: [...new Set(all.map((o) => o.platform).filter(Boolean))].sort(),
     };
+  }
+
+  /** Contributo delle crypto al Recap annuale (vedi `recapByYear`), su tutte le operazioni dell'utente. */
+  async recapByYear(userId: number): Promise<Map<number, { invested: number; profit: number }>> {
+    const [all, priceRows] = await Promise.all([this.repo.list(userId), this.repo.listPrices()]);
+    return recapByYear(all, this.priceMap(priceRows), this.now());
   }
 
   create = (userId: number, input: CryptoOperationInput) => this.repo.create(userId, input);

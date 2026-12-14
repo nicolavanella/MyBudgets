@@ -73,3 +73,32 @@ export function buildRecap(positions: CryptoPosition[]): CryptoRecap {
   const value = round2(open.reduce((a, p) => a + (p.value ?? 0), 0));
   return { count: new Set(open.map((p) => p.symbol)).size, invested, value, pl: round2(value - invested) };
 }
+
+/**
+ * Contributo delle crypto al Recap annuale (0.9.0):
+ *  - `invested`: investito NETTO dell'anno = totale degli acquisti − totale delle vendite delle operazioni di quell'anno;
+ *  - `profit`: P/L (valore attuale − investito) delle posizioni ancora APERTE, assegnato all'anno della prima
+ *    operazione del gruppo (come per gli investimenti, che usano la data di inizio). Le posizioni chiuse contano
+ *    solo attraverso l'investito netto.
+ */
+export function recapByYear(operations: CryptoOperation[], prices: Map<string, CryptoPriceInfo>, now: Date): Map<number, { invested: number; profit: number }> {
+  const out = new Map<number, { invested: number; profit: number }>();
+  const slot = (year: number) => {
+    const s = out.get(year) ?? { invested: 0, profit: 0 };
+    out.set(year, s);
+    return s;
+  };
+  const firstYear = new Map<string, number>();
+  for (const op of operations) {
+    const year = Number(op.date.slice(0, 4));
+    slot(year).invested += (op.operation === 'SELL' ? -1 : 1) * Number(op.total);
+    const key = groupKey(op.symbol, op.platform, op.tags);
+    const known = firstYear.get(key);
+    if (known === undefined || year < known) firstYear.set(key, year);
+  }
+  for (const g of buildGroups(operations, prices, now)) {
+    if (g.quantity > 0 && g.pl !== null) slot(firstYear.get(g.key) as number).profit += g.pl;
+  }
+  for (const s of out.values()) { s.invested = round2(s.invested); s.profit = round2(s.profit); }
+  return out;
+}

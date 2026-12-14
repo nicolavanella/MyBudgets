@@ -38,6 +38,25 @@ interface Props {
   importable?: boolean;
   /** Testo di ricerca (già «ritardato»): restringe l'elenco, il totale e l'esportazione. */
   search?: string;
+  /** Colonne nascoste (nomi dei campi / chiavi delle colonne extra); `name`, `date` e `startDate` restano sempre visibili. */
+  hiddenColumns?: string[];
+}
+
+/** Colonne che identificano la riga: non si possono nascondere. */
+const LOCKED_COLUMNS = ['name', 'date', 'startDate'];
+
+/** Gruppo del selettore colonne (`ColumnPicker`) per la tabella di un'entità, con le sue colonne extra. */
+export function entityPickerGroup(entityKey: EntityKey, extraColumns: ExtraColumn[] = []) {
+  const meta = ENTITIES[entityKey];
+  const named = meta.listColumns.map((name) => meta.fields.find((f) => f.name === name) as FieldMeta);
+  return {
+    id: entityKey,
+    label: '',
+    columns: [
+      ...named.map((f) => ({ key: f.name, label: f.label, locked: LOCKED_COLUMNS.includes(f.name) })),
+      ...extraColumns.map((c) => ({ key: c.key, label: c.label })),
+    ],
+  };
 }
 
 /**
@@ -46,7 +65,7 @@ interface Props {
  * Cliccando sul titolo di una colonna le righe si ordinano (vedi `lib/sort`).
  */
 export function EntityManager({
-  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable, importable, search,
+  entityKey, lookups, period, loadRows, extraColumns = [], sumField, onChanged, onRowClick, selectedId, title, exportable, importable, search, hiddenColumns = [],
 }: Props) {
   const meta = ENTITIES[entityKey];
   const periodKey = period ? `${period.filter}-${period.month}-${period.year}` : '';
@@ -61,9 +80,13 @@ export function EntityManager({
   const { sort, toggle } = useSort();
 
   const columns = useMemo(
-    () => meta.listColumns.map((name) => meta.fields.find((f) => f.name === name) as FieldMeta),
-    [meta],
+    () => meta.listColumns
+      .filter((name) => LOCKED_COLUMNS.includes(name) || !hiddenColumns.includes(name))
+      .map((name) => meta.fields.find((f) => f.name === name) as FieldMeta),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [meta, hiddenColumns.join('|')],
   );
+  const shownExtra = extraColumns.filter((c) => !hiddenColumns.includes(c.key));
 
   const changed = () => { reload(); onChanged?.(); };
 
@@ -193,7 +216,7 @@ export function EntityManager({
               {columns.map((f) => (
                 <SortableTh key={f.name} label={f.label} sortKey={f.name} sort={sort} onSort={toggle} numeric={isNumeric(f)} />
               ))}
-              {extraColumns.map((c) => (
+              {shownExtra.map((c) => (
                 <SortableTh key={c.key} label={c.label} sortKey={c.key} sort={sort} onSort={toggle} numeric />
               ))}
               <th className="actions" />
@@ -219,7 +242,7 @@ export function EntityManager({
                     ? <td key={f.name} className="num">{f.type === 'int' ? String(row[f.name] ?? '') : content}</td>
                     : <td key={f.name} className="text" title={content}>{content}</td>;
                 })}
-                {extraColumns.map((c) => <td key={c.key} className="num">{c.render(row)}</td>)}
+                {shownExtra.map((c) => <td key={c.key} className="num">{c.render(row)}</td>)}
                 <td className="actions" onClick={(e) => e.stopPropagation()}>
                   <button title="Modifica" aria-label="Modifica" onClick={() => setEditing({ row })}>✎</button>
                   <button title="Elimina" aria-label="Elimina" className="danger" onClick={() => remove(row)}>🗑</button>
@@ -227,7 +250,7 @@ export function EntityManager({
               </tr>
             ))}
             {rows && rows.length === 0 && (
-              <tr><td colSpan={columns.length + extraColumns.length + 1} className="empty">Nessun elemento</td></tr>
+              <tr><td colSpan={columns.length + shownExtra.length + 1} className="empty">Nessun elemento</td></tr>
             )}
           </tbody>
         </table>

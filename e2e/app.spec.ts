@@ -1201,15 +1201,36 @@ test.describe('novità 0.8.0: conti predefiniti, completamento, grafici ETF e Cr
   let catB = 0;
   let catIncome = 0;
 
-  test('conti predefiniti: Spese ed Entrate preselezionano due conti diversi; nei Conti si vede la spunta', async () => {
+  test('conti predefiniti: Spese, Entrate, Risparmi e Investimenti preselezionano il proprio conto; la tabella Conti non mostra flag, IBAN e BIC/SWIFT', async () => {
     const mk = (name: string, flags: Record<string, boolean>) =>
       call<{ id: number }>('createEntity', 'account', { name, currency: 'EUR', start_amount: 0, ...flags });
     spesaAccount = (await mk('Conto Spese 080', { isDefaultExpense: true })).id;
     entrataAccount = (await mk('Conto Entrate 080', { isDefaultIncome: true })).id;
 
     await nav('Conti');
-    await expect(page.getByTestId('manager-account').getByRole('row', { name: /Conto Spese 080/ })).toContainText('✓');
-    await expect(page.getByTestId('manager-account').getByRole('row', { name: /Conto Entrate 080/ })).toContainText('✓');
+    const accounts = page.getByTestId('manager-account');
+    await expect(accounts.getByRole('row', { name: /Conto Spese 080/ })).toBeVisible();
+    await expect(accounts).not.toContainText('✓');
+    for (const hidden of ['IBAN', 'BIC/SWIFT', 'Predefinito']) await expect(accounts.getByRole('columnheader', { name: new RegExp(hidden) })).toHaveCount(0);
+    // i flag stanno nel form del conto (quattro), con quello delle spese già spuntato
+    await accounts.getByRole('row', { name: /Conto Spese 080/ }).getByTitle('Modifica', { exact: true }).click();
+    const accountForm = page.getByTestId('entity-form');
+    await expect(accountForm.getByLabel('Predefinito per le nuove spese')).toBeChecked();
+    await expect(accountForm.getByLabel('Predefinito per le nuove entrate')).not.toBeChecked();
+    await expect(accountForm.getByLabel('Predefinito per i nuovi risparmi')).not.toBeChecked();
+    await expect(accountForm.getByLabel('Predefinito per i nuovi investimenti')).not.toBeChecked();
+    await expect(accountForm.getByLabel('IBAN')).toBeVisible();
+    await page.getByRole('button', { name: 'Annulla' }).click();
+
+    const investAccount = (await mk('Conto Invest 090', { isDefaultInvestment: true, isDefaultSaving: true })).id;
+    await nav('Risparmi');
+    await page.getByTestId('new-saving').click();
+    await expect(page.getByTestId('entity-form').getByLabel('Conto')).toHaveValue(String(investAccount));
+    await page.getByRole('button', { name: 'Annulla' }).click();
+    await nav('Investimenti');
+    await page.getByTestId('new-investment').click();
+    await expect(page.getByTestId('entity-form').getByLabel('Conto')).toHaveValue(String(investAccount));
+    await page.getByRole('button', { name: 'Annulla' }).click();
 
     await nav('Spese');
     await page.getByTestId('new-expense').click();
@@ -1435,6 +1456,162 @@ test.describe('novità 0.8.0: conti predefiniti, completamento, grafici ETF e Cr
     const before = await page.getByTestId('crypto-operation-row').count();
     await page.getByTestId('crypto-operation-row').first().getByTitle('Elimina').click(); // la conferma è accettata dal gestore dei dialog
     await expect(page.getByTestId('crypto-operation-row')).toHaveCount(before - 1);
+  });
+});
+
+test.describe('novità 0.9.0: colonne, Risparmi/Investimenti, grafici Crypto, Recap e Patrimonio (F35-F36)', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('Entrate: Note e Tag nascoste di default; il menu Colonne le mostra e la scelta resta dopo aver cambiato pagina', async () => {
+    await nav('Entrate');
+    const table = page.getByTestId('manager-income');
+    await expect(table.getByRole('columnheader', { name: 'Conto', exact: true })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Note', exact: true })).toHaveCount(0);
+    await expect(table.getByRole('columnheader', { name: 'Tag', exact: true })).toHaveCount(0);
+
+    await page.getByTestId('columns-picker').click();
+    await expect(page.getByTestId('column-toggle-notes')).not.toBeChecked();
+    await expect(page.getByTestId('column-toggle-tags')).not.toBeChecked();
+    await expect(page.getByTestId('column-toggle-name')).toHaveCount(0); // colonne che identificano la riga: sempre visibili
+    await expect(page.getByTestId('column-toggle-date')).toHaveCount(0);
+    await page.getByTestId('column-toggle-notes').check();
+    await expect(table.getByRole('columnheader', { name: 'Note', exact: true })).toBeVisible();
+    await page.getByTestId('column-toggle-description').uncheck();
+    await expect(table.getByRole('columnheader', { name: 'Descrizione', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('columns-picker')).toContainText('2 nascoste'); // Tag e Descrizione
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('columns-menu')).toHaveCount(0);
+
+    // la scelta è salvata per utente: resta cambiando pagina
+    await nav('Home');
+    await nav('Entrate');
+    await expect(table.getByRole('columnheader', { name: 'Note', exact: true })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Descrizione', exact: true })).toHaveCount(0);
+    await expect(table.getByRole('columnheader', { name: 'Tag', exact: true })).toHaveCount(0);
+
+    // «Ripristina predefinite»
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('columns-reset').click();
+    await expect(table.getByRole('columnheader', { name: 'Descrizione', exact: true })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Note', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  });
+
+  test('Spese, Risparmi e Investimenti: tutte le colonne visibili di default e nascondibili; il clic fuori chiude il menu', async () => {
+    for (const [label, entity, column, header] of [
+      ['Spese', 'expense', 'tags', 'Tag'], ['Risparmi', 'saving', 'targetAmount', 'Obiettivo'], ['Investimenti', 'investment', 'type', 'Tipo'],
+    ] as const) {
+      await nav(label);
+      const table = page.getByTestId(`manager-${entity}`);
+      await page.getByTestId('columns-picker').click();
+      const toggle = page.getByTestId(`column-toggle-${column}`);
+      await expect(toggle).toBeChecked();
+      const before = await table.getByRole('columnheader').count();
+      await toggle.uncheck();
+      await expect(table.getByRole('columnheader')).toHaveCount(before - 1);
+      await page.getByTestId('columns-reset').click();
+      await expect(table.getByRole('columnheader')).toHaveCount(before);
+      await page.getByText(header, { exact: false }).first().click({ position: { x: 1, y: 1 }, trial: true }).catch(() => undefined);
+      await page.locator('h2').click(); // clic fuori
+      await expect(page.getByTestId('columns-menu')).toHaveCount(0);
+    }
+  });
+
+  test('ETF: i grafici stanno sotto «Operazioni ETF»; il menu Colonne nasconde colonne di Posizioni e Operazioni', async () => {
+    await nav('ETF');
+    const ops = await page.getByTestId('etf-operations').boundingBox();
+    const charts = await page.getByTestId('etf-charts').boundingBox();
+    const positions = await page.getByTestId('etf-positions').boundingBox();
+    expect(ops && charts && positions).toBeTruthy();
+    expect(charts!.y).toBeGreaterThanOrEqual(ops!.y + ops!.height - 1);
+    expect(ops!.y).toBeGreaterThan(positions!.y);
+
+    const positionsCard = page.getByTestId('etf-positions');
+    await expect(positionsCard.getByRole('columnheader', { name: 'Tags' })).toBeVisible();
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('column-toggle-positions.tags').uncheck();
+    await page.getByTestId('column-toggle-operations.fx').uncheck();
+    await page.keyboard.press('Escape');
+    await expect(positionsCard.getByRole('columnheader', { name: 'Tags' })).toHaveCount(0);
+    await expect(page.getByTestId('etf-operations-table').getByRole('columnheader', { name: 'Cambio' })).toHaveCount(0);
+    await expect(page.getByTestId('etf-operations-table').getByRole('columnheader', { name: 'Tags' })).toBeVisible(); // l'altra tabella non cambia
+    expect(await page.getByTestId('etf-position-row').first().locator('td').count()).toBe(7);
+    await page.getByTestId('etf-view-groups').click(); // la vista Raggruppate ha le sue colonne
+    await expect(page.getByTestId('etf-groups-table').getByRole('columnheader', { name: 'Tags' })).toBeVisible();
+    await page.getByTestId('etf-view-operations').click();
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('columns-reset').click();
+    await page.keyboard.press('Escape');
+    await expect(positionsCard.getByRole('columnheader', { name: 'Tags' })).toBeVisible();
+  });
+
+  test('Crypto: grafici sotto le operazioni (barre e torta per crypto/per tag) e colonne nascondibili', async () => {
+    await call('createCryptoOperation', { date: '2026-04-01', operation: 'BUY', platform: 'Ledger', name: 'Ether', symbol: 'ETH', price: 2000, quantity: 0.1, fee: 0, tags: 'Defi, Core' });
+    await nav('Home');
+    await nav('Crypto');
+    const ops = await page.getByTestId('crypto-operations').boundingBox();
+    const charts = await page.getByTestId('crypto-charts').boundingBox();
+    expect(charts!.y).toBeGreaterThanOrEqual(ops!.y + ops!.height - 1);
+    const bars = page.getByTestId('crypto-chart-bars');
+    const pie = page.getByTestId('crypto-chart-tags');
+    await expect(bars.locator('canvas')).toBeVisible();
+    await expect(pie.locator('canvas')).toBeVisible();
+    expect(JSON.parse((await bars.getAttribute('data-colors')) ?? '[]')).toEqual(['#94a3b8', '#10b981']);
+    await expect(page.getByTestId('crypto-chart-tags-card')).toContainText('Distribuzione per crypto');
+    // attese ricavate dalle posizioni aperte (i test precedenti lasciano altre crypto): una fetta per moneta, una per tag
+    const open = (await call<{ positions: { symbol: string; tags: string; quantity: number }[] }>('getCryptoOverview')).positions.filter((p) => p.quantity > 0);
+    expect(open.some((p) => p.symbol === 'ETH')).toBe(true);
+    const bySymbol = JSON.parse((await pie.getAttribute('data-colors')) ?? '[]') as string[];
+    expect(bySymbol.length).toBe(new Set(open.map((p) => p.symbol)).size);
+    await page.getByTestId('crypto-pie-tag').click();
+    await expect(page.getByTestId('crypto-chart-tags-card')).toContainText('Distribuzione per tag');
+    const tagLabels = new Set(open.flatMap((p) => (p.tags.split(/[,;]/).map((t) => t.trim().toLowerCase()).filter(Boolean).length ? p.tags.split(/[,;]/).map((t) => t.trim().toLowerCase()).filter(Boolean) : ['senza tag'])));
+    await expect.poll(async () => (JSON.parse((await pie.getAttribute('data-colors')) ?? '[]') as string[]).length).toBe(tagLabels.size);
+    expect(tagLabels.has('defi') && tagLabels.has('core')).toBe(true);
+    await page.getByTestId('search-input').fill('zzz-nessun-risultato');
+    await expect(page.getByTestId('crypto-chart-bars-empty')).toBeVisible();
+    await expect(page.getByTestId('crypto-chart-tags-empty')).toBeVisible();
+    await page.getByTestId('search-input').fill('');
+
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('column-toggle-positions.platform').uncheck();
+    await page.getByTestId('column-toggle-operations.fee').uncheck();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('crypto-positions').getByRole('columnheader', { name: 'Piattaforma' })).toHaveCount(0);
+    await expect(page.getByTestId('crypto-operations-table').getByRole('columnheader', { name: 'Commissione' })).toHaveCount(0);
+    await expect(page.getByTestId('crypto-operations-table').getByRole('columnheader', { name: 'Piattaforma' })).toBeVisible();
+    await page.getByTestId('columns-picker').click();
+    await page.getByTestId('columns-reset').click();
+    await page.keyboard.press('Escape');
+  });
+
+  test('Recap: colonne Crypto e Crypto %, con i profitti delle posizioni aperte', async () => {
+    await call('saveCryptoPrices', [{ symbol: 'ETH', price: 3000, priceDate: '2026-11-12' }]);
+    const recap = await call<{ year: number; totalCrypto: number; cryptoPct: number; totalProfit: number; totalWealth: number; totalSaving: number; totalInvestment: number }[]>('getRecap');
+    const y2026 = recap.find((r) => r.year === 2026)!;
+    // investito netto del 2026 = acquisti − vendite delle operazioni dell'anno (può essere negativo se si è venduto di più)
+    const ops = (await call<{ operations: { date: string; operation: string; total: number }[] }>('getCryptoOverview')).operations.filter((o) => o.date.startsWith('2026'));
+    const net = ops.reduce((a, o) => a + (o.operation === 'SELL' ? -o.total : o.total), 0);
+    expect(y2026.totalCrypto).toBeCloseTo(net, 2);
+    expect(ops.some((o) => o.operation === 'BUY')).toBe(true);
+    expect(y2026.totalWealth).toBeCloseTo(y2026.totalSaving + y2026.totalInvestment + y2026.totalCrypto + y2026.totalProfit, 2);
+    await nav('Recap');
+    await expect(page.getByRole('columnheader', { name: 'Crypto', exact: true })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Crypto %' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /2026/ })).toBeVisible();
+  });
+
+  test('Patrimonio: il campo Crypto si precompila col valore attuale delle crypto', async () => {
+    const overview = await call<{ recap: { value: number } }>('getCryptoOverview');
+    expect(overview.recap.value).toBeGreaterThan(0);
+    await nav('Home');
+    await nav('Patrimonio');
+    const expected = overview.recap.value.toFixed(2);
+    await expect(page.getByLabel('Crypto', { exact: true })).toHaveValue(expected);
+    await expect(page.getByTestId('wealth-crypto-hint')).toBeVisible();
+    await page.getByLabel('Crypto', { exact: true }).fill('1');
+    await page.getByTestId('wealth-crypto-fill').click();
+    await expect(page.getByLabel('Crypto', { exact: true })).toHaveValue(expected);
   });
 });
 

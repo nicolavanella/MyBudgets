@@ -88,8 +88,11 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
       { name: 'BIC_SWIFT', label: 'BIC/SWIFT', type: 'text', maxLength: 20 },
       { name: 'isDefaultIncome', label: 'Predefinito per le nuove entrate', type: 'bool' },
       { name: 'isDefaultExpense', label: 'Predefinito per le nuove spese', type: 'bool' },
+      { name: 'isDefaultSaving', label: 'Predefinito per i nuovi risparmi', type: 'bool' },
+      { name: 'isDefaultInvestment', label: 'Predefinito per i nuovi investimenti', type: 'bool' },
     ],
-    listColumns: ['name', 'description', 'start_amount', 'bank', 'iban', 'BIC_SWIFT', 'isDefaultIncome', 'isDefaultExpense'],
+    // IBAN, BIC/SWIFT e i conti predefiniti si vedono e si modificano nel form, non nella tabella.
+    listColumns: ['name', 'description', 'start_amount', 'bank'],
   },
   accounttransfer: {
     key: 'accounttransfer',

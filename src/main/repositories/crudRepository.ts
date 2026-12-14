@@ -48,7 +48,7 @@ function crossFieldRules(meta: EntityMeta, data: Row): void {
 }
 
 /** Colonne «conto predefinito» dei conti: per ciascuna esiste al massimo un conto per utente. */
-const DEFAULT_FLAGS = ['isDefaultIncome', 'isDefaultExpense'] as const;
+const DEFAULT_FLAGS = ['isDefaultIncome', 'isDefaultExpense', 'isDefaultSaving', 'isDefaultInvestment'] as const;
 
 /** True se si sta salvando un conto con almeno un flag «predefinito» attivo. */
 function clearsDefaults(key: EntityKey, clean: Row): boolean {

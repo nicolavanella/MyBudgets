@@ -232,7 +232,7 @@ describe('database: tabelle crypto in esportazione e importazione', () => {
     const old = files.map((file) => {
       if (file.name !== 'account.csv') return file;
       const rows = parseCsv(file.content);
-      const keep = rows[0].map((h, i) => (h === 'isDefaultIncome' || h === 'isDefaultExpense' ? -1 : i)).filter((i) => i >= 0);
+      const keep = rows[0].map((h, i) => (h.startsWith('isDefault') ? -1 : i)).filter((i) => i >= 0);
       const csv = rows.map((r) => keep.map((i) => (/[",\n]/.test(r[i] ?? '') ? `"${(r[i] ?? '').replace(/"/g, '""')}"` : r[i] ?? '')).join(',')).join('\r\n');
       return { ...file, content: csv };
     });

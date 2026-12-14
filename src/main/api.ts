@@ -14,6 +14,7 @@ import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv, listDatabaseT
 import { exportEntityCsv } from './services/entityCsvExport';
 import { CryptoService } from './crypto/service';
 import { EtfService } from './etf/service';
+import { ColumnPreferences } from './services/columnPreferences';
 import { getEntrySuggestions } from './services/suggestions';
 import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
@@ -78,6 +79,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const wealth = new WealthRepository(db);
   const lookups = new LookupRepository(db);
   const etf = new EtfService(db, { now, fetchFn: deps.fetchFn });
+  const columnPrefs = new ColumnPreferences(db);
   const crypto = new CryptoService(db, { now, fetchFn: deps.fetchFn });
   const needBackup = () => {
     if (!deps.backup) throw validationError('Backup non disponibile');
@@ -106,6 +108,9 @@ export function createApi(deps: ApiDependencies): ApiContract {
       return getEntrySuggestions(db, uid(), kind);
     },
 
+    getColumnPreferences: async (section) => columnPrefs.get(uid(), section),
+    saveColumnPreferences: async (section, hidden) => columnPrefs.save(uid(), section, hidden),
+
     getDashboard: async (period) => reports.getDashboard(uid(), assertPeriod(period)),
     getAccountsWithBalance: () => reports.getAccountsWithBalance(uid()),
     getAccountMovements: (accountId) => reports.getAccountMovements(uid(), Number(accountId)),
@@ -114,7 +119,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
       return reports.getSummary(uid(), kind, assertPeriod(period), now(), search);
     },
     getIncomeByYearCategory: (search) => reports.getIncomeByYearCategory(uid(), search),
-    getRecap: () => reports.getRecap(uid()),
+    getRecap: async () => reports.getRecap(uid(), await crypto.recapByYear(uid())),
 
     listWealth: () => wealth.list(uid()),
     saveWealthSnapshot: async (year, amount) => wealth.saveSnapshot(uid(), Number(year), Number(amount)),

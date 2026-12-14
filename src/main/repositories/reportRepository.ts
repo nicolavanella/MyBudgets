@@ -166,11 +166,11 @@ export class ReportRepository {
   }
 
   /**
-   * Recap annuale (calcolato in JS partendo da aggregazioni per anno, per restare portabile).
+   * Recap annuale (da 0.9.0 comprende le crypto: `crypto` = contributo per anno già calcolato da `CryptoService.recapByYear`) (calcolato in JS partendo da aggregazioni per anno, per restare portabile).
    * Investimenti = somma di `investedAmount` (come la dashboard); Profitti = `currentValue - investedAmount`
    * sugli investimenti che hanno un valore attuale (se manca, contano 0); Patrimonio = Risparmi + Investimenti + Profitti.
    */
-  async getRecap(userId: number): Promise<RecapRow[]> {
+  async getRecap(userId: number, crypto: Map<number, { invested: number; profit: number }> = new Map()): Promise<RecapRow[]> {
     const d = this.db.dialect;
     const [income, expense, saving, investment] = await Promise.all([
       this.db.query<{ y: number; p0: number; other: number; total: number }>(
@@ -198,6 +198,7 @@ export class ReportRepository {
 
     const years = new Set<number>();
     [income, expense, saving, investment].forEach((rows) => rows.forEach((r) => years.add(Number(r.y))));
+    crypto.forEach((_, y) => years.add(y));
     const by = <T extends { y: number }>(rows: T[], y: number) => rows.find((r) => Number(r.y) === y);
     const pct = (part: number, whole: number) => (whole > 0 ? round2((part / whole) * 100) : 0);
 
@@ -210,7 +211,8 @@ export class ReportRepository {
         const totalExpense = num(e?.total);
         const totalSaving = num(by(saving, year)?.total);
         const totalInvestment = num(by(investment, year)?.total);
-        const totalProfit = num(by(investment, year)?.profit);
+        const totalCrypto = round2(crypto.get(year)?.invested ?? 0);
+        const totalProfit = round2(num(by(investment, year)?.profit) + (crypto.get(year)?.profit ?? 0));
         return {
           year,
           totalIncome,
@@ -221,11 +223,13 @@ export class ReportRepository {
           expensePriority1: num(e?.p1),
           totalSaving,
           totalInvestment,
+          totalCrypto,
           totalProfit,
-          totalWealth: round2(totalSaving + totalInvestment + totalProfit),
+          totalWealth: round2(totalSaving + totalInvestment + totalCrypto + totalProfit),
           expensePct: pct(totalExpense, totalIncome),
           savingPct: pct(totalSaving, totalIncome),
           investmentPct: pct(totalInvestment, totalIncome),
+          cryptoPct: pct(totalCrypto, totalIncome),
           savingRate: pct(totalIncome - totalExpense, totalIncome),
         };
       });

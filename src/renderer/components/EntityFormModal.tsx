@@ -18,6 +18,11 @@ interface Props {
 }
 
 /** Valore iniziale di un campo (da riga esistente, default dei metadati o oggi per le date obbligatorie). */
+/** Flag del conto che indica il predefinito per ciascun tipo di voce. */
+const DEFAULT_ACCOUNT_FLAG: Partial<Record<string, 'isDefaultExpense' | 'isDefaultIncome' | 'isDefaultSaving' | 'isDefaultInvestment'>> = {
+  expense: 'isDefaultExpense', income: 'isDefaultIncome', saving: 'isDefaultSaving', investment: 'isDefaultInvestment',
+} as const;
+
 function initialValue(field: FieldMeta, initial?: Row, defaultAccountId?: number): unknown {
   if (initial) return initial[field.name] ?? '';
   if (field.lookup === 'account' && defaultAccountId !== undefined) return defaultAccountId;
@@ -28,11 +33,10 @@ function initialValue(field: FieldMeta, initial?: Row, defaultAccountId?: number
 
 /** Form generato dai metadati dell'entità: stesso componente per tutte le anagrafiche e i movimenti. */
 export function EntityFormModal({ meta, lookups, initial, onSave, onCancel }: Props) {
-  // Spese ed Entrate: conto predefinito nei nuovi inserimenti e completamento automatico da Nome/Descrizione.
+  // Conto predefinito nei nuovi inserimenti (Spese, Entrate, Risparmi, Investimenti); completamento automatico solo in Spese ed Entrate.
   const kind = meta.key === 'expense' || meta.key === 'income' ? meta.key : null;
-  const defaultAccountId = kind
-    ? lookups.accounts.find((a) => Number(kind === 'income' ? a.isDefaultIncome : a.isDefaultExpense) === 1)?.id
-    : undefined;
+  const defaultFlag = DEFAULT_ACCOUNT_FLAG[meta.key];
+  const defaultAccountId = defaultFlag ? lookups.accounts.find((a) => Number(a[defaultFlag]) === 1)?.id : undefined;
 
   const [values, setValues] = useState<Row>(() =>
     Object.fromEntries(meta.fields.map((f) => [f.name, initialValue(f, initial, defaultAccountId)])),

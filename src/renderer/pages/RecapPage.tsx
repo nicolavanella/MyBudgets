@@ -14,10 +14,10 @@ import { useSort } from '../lib/useSort';
 const COLUMNS: { key: Exclude<keyof RecapRow, 'year'>; label: string; pct?: boolean }[] = [
   { key: 'totalIncome', label: 'Entrate' }, { key: 'incomePriority0', label: 'Entrate P0' }, { key: 'incomeOther', label: 'Entrate altre' },
   { key: 'totalExpense', label: 'Spese' }, { key: 'expensePriority0', label: 'Spese P0' }, { key: 'expensePriority1', label: 'Spese P1' },
-  { key: 'totalSaving', label: 'Risparmi' }, { key: 'totalInvestment', label: 'Investimenti' }, { key: 'totalProfit', label: 'Profitti' },
+  { key: 'totalSaving', label: 'Risparmi' }, { key: 'totalInvestment', label: 'Investimenti' }, { key: 'totalProfit', label: 'Profitti' }, { key: 'totalCrypto', label: 'Crypto' },
   { key: 'totalWealth', label: 'Patrimonio' },
   { key: 'expensePct', label: 'Spese %', pct: true }, { key: 'savingPct', label: 'Risp. %', pct: true },
-  { key: 'investmentPct', label: 'Inv. %', pct: true }, { key: 'savingRate', label: 'Tasso risparmio', pct: true },
+  { key: 'investmentPct', label: 'Inv. %', pct: true }, { key: 'cryptoPct', label: 'Crypto %', pct: true }, { key: 'savingRate', label: 'Tasso risparmio', pct: true },
 ];
 
 /** Colori delle serie del grafico: quelli dei gruppi di categorie. */
@@ -61,7 +61,7 @@ export function RecapPage({ lookups }: { lookups: Lookups }) {
                   {COLUMNS.map((c) => <td key={c.key} className="num">{formatNumber(r[c.key])}{c.pct ? '%' : ''}</td>)}
                 </tr>
               ))}
-              {data && data.length === 0 && <tr><td colSpan={15} className="empty">Nessun dato</td></tr>}
+              {data && data.length === 0 && <tr><td colSpan={17} className="empty">Nessun dato</td></tr>}
             </tbody>
           </table>
         </div>

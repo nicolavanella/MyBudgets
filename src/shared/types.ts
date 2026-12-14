@@ -14,7 +14,7 @@ export interface Period {
 import type { CategoryType } from './categoryTypes';
 
 export interface Lookups {
-  accounts: { id: number; name: string; currency: string; isDefaultIncome: number; isDefaultExpense: number }[];
+  accounts: { id: number; name: string; currency: string; isDefaultIncome: number; isDefaultExpense: number; isDefaultSaving: number; isDefaultInvestment: number }[];
   categories: { id: number; name: string; groupID: number; groupName: string; groupType: CategoryType; groupColor: string | null; priority: number }[];
   categoryGroups: { id: number; name: string; type: CategoryType; color: string | null }[];
   payers: { id: number; name: string }[];
@@ -88,13 +88,16 @@ export interface RecapRow {
   totalSaving: number;
   /** Somma di `investedAmount` degli investimenti iniziati nell'anno. */
   totalInvestment: number;
-  /** Profitti: `currentValue - investedAmount` (0 se il valore attuale manca). */
+  /** Crypto: investito netto dell'anno (acquisti − vendite per anno dell'operazione). */
+  totalCrypto: number;
+  /** Profitti: `currentValue - investedAmount` degli investimenti (0 se il valore attuale manca) + P/L delle posizioni crypto aperte (anno della prima operazione del gruppo). */
   totalProfit: number;
-  /** Risparmi + Investimenti + Profitti. */
+  /** Risparmi + Investimenti + Crypto + Profitti. */
   totalWealth: number;
   expensePct: number;
   savingPct: number;
   investmentPct: number;
+  cryptoPct: number;
   savingRate: number;
 }
 

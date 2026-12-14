@@ -25,6 +25,11 @@ export interface ApiContract {
   /** Nomi, descrizioni e categorie già usati nelle spese o nelle entrate dell'utente (completamento automatico del form). */
   getEntrySuggestions(kind: 'expense' | 'income'): Promise<EntrySuggestions>;
 
+  /** Colonne nascoste scelte dall'utente in una sezione (`null` = nessuna scelta: valgono i predefiniti). */
+  getColumnPreferences(section: string): Promise<string[] | null>;
+  /** Salva le colonne nascoste di una sezione; `null` ripristina i predefiniti. */
+  saveColumnPreferences(section: string, hidden: string[] | null): Promise<void>;
+
   getDashboard(period: Period): Promise<DashboardData>;
   getAccountsWithBalance(): Promise<AccountWithBalance[]>;
   getAccountMovements(accountId: number): Promise<AccountMovement[]>;

@@ -1,4 +1,4 @@
-import type { EtfPosition } from './types';
+import type { CryptoPosition, EtfPosition } from './types';
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -59,6 +59,11 @@ export interface TagSlice {
  * Ordinate dal valore maggiore al minore; le fette a valore zero sono omesse.
  */
 export function tagDistribution(positions: EtfPosition[]): TagSlice[] {
+  return distributeByTag(positions);
+}
+
+/** Come `tagDistribution`, per qualsiasi posizione con quantità, valore e tag (ETF e crypto). */
+export function distributeByTag(positions: { quantity: number; value: number | null; tags: string }[]): TagSlice[] {
   const slices = new Map<string, { tag: string; value: number }>();
   let total = 0;
   for (const p of positions) {
@@ -77,4 +82,36 @@ export function tagDistribution(positions: EtfPosition[]): TagSlice[] {
   return [...slices.values()]
     .sort((a, b) => b.value - a.value || a.tag.localeCompare(b.tag))
     .map((s) => ({ tag: s.tag, value: round2(s.value), percent: total > 0 ? round2((s.value / total) * 100) : 0 }));
+}
+
+/** Barre per le crypto: stessa logica degli ETF (etichetta = nome; con più posizioni dello stesso nome si aggiungono piattaforma e tag). */
+export function cryptoPositionBars(positions: CryptoPosition[]): PositionBar[] {
+  const open = positions.filter((p) => p.quantity > 0);
+  const names = new Map<string, number>();
+  for (const p of open) names.set(p.name, (names.get(p.name) ?? 0) + 1);
+  return open.map((p) => {
+    const extra = [p.platform, p.tags].filter(Boolean).join(' · ');
+    return {
+      label: (names.get(p.name) ?? 0) > 1 && extra ? `${p.name} (${extra})` : p.name,
+      invested: round2(p.invested),
+      value: round2(p.value ?? 0),
+    };
+  });
+}
+
+/**
+ * Distribuzione del valore attuale delle crypto PER MONETA: più posizioni dello stesso simbolo (piattaforme o tag
+ * diversi) si sommano. Etichetta = simbolo. Ordinate dal valore maggiore; solo posizioni aperte con valore.
+ */
+export function cryptoSymbolDistribution(positions: CryptoPosition[]): TagSlice[] {
+  const bySymbol = new Map<string, number>();
+  let total = 0;
+  for (const p of positions) {
+    if (p.quantity <= 0 || !p.value || p.value <= 0) continue;
+    bySymbol.set(p.symbol, (bySymbol.get(p.symbol) ?? 0) + p.value);
+    total += p.value;
+  }
+  return [...bySymbol.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([symbol, value]) => ({ tag: symbol, value: round2(value), percent: total > 0 ? round2((value / total) * 100) : 0 }));
 }

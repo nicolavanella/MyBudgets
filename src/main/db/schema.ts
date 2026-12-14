@@ -386,6 +386,16 @@ export const SQLITE_MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 7,
+    name: 'conti predefiniti per risparmi e investimenti',
+    statements: [
+      'ALTER TABLE `account` ADD COLUMN `isDefaultSaving` INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE `account` ADD COLUMN `isDefaultInvestment` INTEGER NOT NULL DEFAULT 0',
+      'CREATE UNIQUE INDEX `idx_account_default_saving` ON `account`(`userID`) WHERE `isDefaultSaving` = 1',
+      'CREATE UNIQUE INDEX `idx_account_default_investment` ON `account`(`userID`) WHERE `isDefaultInvestment` = 1',
+    ],
+  },
 ];
 
 export type ColumnKind = 'int' | 'real' | 'text' | 'date' | 'datetime';
@@ -426,7 +436,7 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'currency', columns: cols('code name symbol exchangeRateToBase:r exchangeRateDate:t createdAt:t modifiedAt:t') },
   { table: 'categorygroup', columns: cols('id:i name description icon color type? createdAt:t modifiedAt:t') },
   { table: 'category', columns: cols('id:i groupID:i name description icon priority:i keywords createdAt:t modifiedAt:t') },
-  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t isDefaultIncome:i? isDefaultExpense:i?') },
+  { table: 'account', columns: cols('id:i userID:i name description currency start_amount:r date:d bank iban BIC_SWIFT createdAt:t modifiedAt:t isDefaultIncome:i? isDefaultExpense:i? isDefaultSaving:i? isDefaultInvestment:i?') },
   { table: 'payers', columns: cols('id:i userID:i name type email phone vatNumber address createdAt:t modifiedAt:t') },
   { table: 'accounttransfer', columns: cols('id:i userID:i fromAccountID:i toAccountID:i amount:r currency date:d description createdAt:t modifiedAt:t') },
   { table: 'expense', columns: cols('id:i userID:i categoryID:i accountID:i name description date:d amount:r currency createdAt:t modifiedAt:t tags isTaxDeductible:i') },

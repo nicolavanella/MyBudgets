@@ -31,17 +31,19 @@ Dal menu **Investimenti ▾ → ETF**: recap, posizioni aperte (per ISIN, broker
 - **Nuova operazione**: ISIN, strumento, broker, data, acquisto/vendita, prezzo, quantità, commissione, tag. Il totale di una vendita è il netto incassato (importo − commissione). Le vendite riducono quantità e investito.
 - **Aggiorna prezzi**: recupera le quotazioni da Yahoo Finance (servizio non ufficiale) e le mostra in anteprima: puoi correggere ticker, prezzo e data, riprovare e salvare. I ticker si salvano nel database; per alcuni ISIN c'è già un suggerimento. Il programma contatta internet solo quando clicchi il pulsante. I prezzi sono comuni a tutti gli utenti, le operazioni sono per utente.
 - Senza quotazione il valore usa il prezzo medio di acquisto («prezzo medio»); una quotazione di oltre 7 giorni è segnalata come «vecchia». Gli importi sono in euro.
-- **Grafici**: barre con investito e valore attuale per ogni posizione e torta con la distribuzione per tag (tag separati da virgola; con più tag il valore si divide in parti uguali). Seguono filtro Data e ricerca.
+- **Grafici** (in fondo alla pagina, sotto le operazioni): barre con investito e valore attuale per ogni posizione e torta con la distribuzione per tag (tag separati da virgola; con più tag il valore si divide in parti uguali). Seguono filtro Data e ricerca.
 
 ## Crypto
 Dal menu **Investimenti ▾ → Crypto**: stessa struttura degli ETF (recap, posizioni, operazioni, filtro Data/ricerca, esportazione CSV).
 - **Nuova operazione**: data, acquisto/vendita, simbolo (es. BTC), nome, piattaforma (facoltativa), prezzo, quantità (fino a 8 decimali), commissione, tag.
 - **Aggiorna prezzi**: anteprima da Yahoo Finance con ticker del tipo `BTC-EUR` (solo quotazioni in euro), modificabile prima di salvare. Il programma contatta internet solo quando clicchi il pulsante.
-- Le crypto non entrano nei totali di Dashboard e Recap.
+- **Grafici** sotto le operazioni: barre investito/valore e torta per crypto o per tag.
+- Le crypto entrano nel **Recap** (colonne Crypto e Crypto %, profitti inclusi, Patrimonio) e precompilano il campo Crypto della pagina **Patrimonio**; non nei totali della Dashboard.
 
 ## Spese ed Entrate: comodità di inserimento
 - **Completamento automatico**: scrivendo Nome o Descrizione compaiono le voci già usate; scegliendo un nome noto si propongono la categoria più usata e l'ultima descrizione (modificabili).
-- **Conto predefinito**: nel form del Conto puoi segnare un conto come predefinito per le nuove entrate e uno (anche diverso) per le nuove spese.
+- **Conto predefinito**: nel form del Conto puoi segnare un conto come predefinito per le nuove entrate, spese, risparmi e investimenti (anche diversi tra loro).
+- **Colonne**: il menu «Colonne», dopo la barra di ricerca, mostra o nasconde le colonne di Entrate, Spese, Risparmi, Investimenti, ETF e Crypto (scelta salvata per utente; nelle Entrate Note e Tag sono nascoste all'inizio).
 
 ## Accesso
 Al primo avvio con database vuoto si parte dalla **registrazione**: il primo account diventa amministratore.

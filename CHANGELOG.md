@@ -2,6 +2,26 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.9.0] — 2026-12-11
+
+### Aggiunto
+- **Menu «Colonne»** (F35) dopo la barra di ricerca di Entrate, Spese, Risparmi, Investimenti, ETF e Crypto: mostra o nasconde le colonne; scelta salvata per utente. Nelle Entrate sono nascoste di default **Note** e **Tag**.
+- **Conto predefinito anche per Risparmi e Investimenti** (F32): due nuove caselle nel form del Conto (migrazione 7); i nuovi risparmi e investimenti partono dal conto indicato.
+- **Grafici nella pagina Crypto** (F34): barre investito/valore e torta per crypto o per tag.
+- **Crypto nel Recap e nel Patrimonio** (F36): colonne Crypto e Crypto % nel Recap, profitti delle posizioni aperte inclusi in Profitti e nel Patrimonio; il campo Crypto della pagina Patrimonio si precompila col valore attuale.
+- Nuovi test: preferenze colonne, flag dei conti, grafici Crypto, Recap con crypto, tabelle a colonne configurabili ed end-to-end delle nuove funzioni.
+
+### Modificato
+- I **grafici ETF** passano sotto la tabella «Operazioni ETF».
+- La **tabella Conti** non mostra più IBAN, BIC/SWIFT e i flag «predefinito» (restano nel form e nell'esportazione CSV).
+- Le tabelle di ETF e Crypto usano un componente a colonne configurabili; i grafici ETF e Crypto condividono lo stesso componente.
+
+### Motivazioni
+- Tabelle più leggibili e personalizzabili, inserimenti più rapidi anche per risparmi e investimenti, e un quadro del patrimonio che comprende le crypto.
+
+### Impatto
+- Migrazione automatica all'avvio (versione 7): nessun dato cambia e i nuovi flag partono a zero. Il **Recap cambia**: Patrimonio e Profitti comprendono ora le crypto (nessun cambiamento per chi non ha operazioni crypto). Le Entrate mostrano di default meno colonne (Note e Tag), recuperabili dal menu «Colonne». Export/import CSV e MySQL precedenti restano compatibili.
+
 ## [0.8.0] — 2026-12-10
 
 ### Aggiunto

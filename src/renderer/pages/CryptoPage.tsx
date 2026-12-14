@@ -1,25 +1,81 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CryptoOperation, CryptoOperationInput, CryptoPosition } from '../../shared/types';
+import { ColumnPicker } from '../components/ColumnPicker';
+import { ColumnTable, toPickerGroup, type TableColumn } from '../components/ColumnTable';
+import { CryptoCharts } from '../components/CryptoCharts';
 import { CryptoOperationForm } from '../components/CryptoOperationForm';
 import { CryptoPricesDialog } from '../components/CryptoPricesDialog';
 import { PeriodFilterBar } from '../components/PeriodFilter';
 import { SearchBox } from '../components/SearchBox';
-import { SortableTh } from '../components/SortableTh';
 import { api, errorMessage, files } from '../lib/api';
 import { defaultPeriod, formatCryptoPrice, formatCryptoQuantity, formatDate, formatMoney, formatNumber } from '../lib/format';
 import { sortRows, type SortValue } from '../lib/sort';
 import { useAsync } from '../lib/useAsync';
+import { useColumnPrefs } from '../lib/useColumnPrefs';
 import { useDebounced } from '../lib/useDebounced';
 import { useSort } from '../lib/useSort';
 
 type View = 'operations' | 'groups';
 
 const TYPE_LABEL = { BUY: 'Acquisto', SELL: 'Vendita' } as const;
+const plClass = (n: number | null) => (n === null ? '' : n >= 0 ? 'positive' : 'negative');
+const dash = (p: string) => p || '—';
+const badge = (o: CryptoOperation) => <span className={`badge ${o.operation === 'BUY' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operation]}</span>;
+const nameCell = (x: { name: string; symbol: string }) => <><b>{x.name}</b><br /><small className="muted">{x.symbol}</small></>;
+
+/** Colonne della tabella Posizioni. */
+const POSITION_COLUMNS: TableColumn<CryptoPosition>[] = [
+  { key: 'crypto', label: 'Crypto', sortKey: 'name', locked: true, title: (p) => `${p.name} (${p.symbol})`,
+    cell: (p) => <><b>{p.name}</b><br /><small className="muted">{p.symbol}{p.ticker ? ` · ${p.ticker}` : ''}</small></> },
+  { key: 'quantity', label: 'Q.tà', numeric: true, testId: 'crypto-position-quantity', cell: (p) => formatCryptoQuantity(p.quantity) },
+  { key: 'platform', label: 'Piattaforma', cell: (p) => dash(p.platform) },
+  { key: 'tags', label: 'Tags', title: (p) => p.tags, cell: (p) => p.tags },
+  { key: 'invested', label: 'Investito', numeric: true, testId: 'crypto-position-invested', cell: (p) => formatMoney(p.invested) },
+  { key: 'value', label: 'Valore', numeric: true, testId: 'crypto-position-value', cell: (p) => (p.value === null ? '—' : formatMoney(p.value)) },
+  { key: 'price', label: 'Prezzo e Data quotazione', numeric: true, testId: 'crypto-position-price', cellClass: () => 'price-cell', cell: (p) => <PriceCell p={p} /> },
+  { key: 'pl', label: 'P/L', numeric: true, testId: 'crypto-position-pl', cellClass: (p) => plClass(p.pl),
+    cell: (p) => (p.pl === null ? '—' : <>{formatMoney(p.pl)} {p.plPct !== null && <small>({p.plPct > 0 ? '+' : ''}{formatNumber(p.plPct)}%)</small>}</>) },
+];
+
+/** Colonne della tabella Operazioni (elenco piatto). */
+const OPERATION_COLUMNS: TableColumn<CryptoOperation>[] = [
+  { key: 'date', label: 'Data', locked: true, cell: (o) => formatDate(o.date) },
+  { key: 'type', label: 'Operazione', sortKey: 'operation', cell: badge },
+  { key: 'crypto', label: 'Crypto', sortKey: 'name', locked: true, title: (o) => `${o.name} (${o.symbol})`, cell: nameCell },
+  { key: 'platform', label: 'Piattaforma', cell: (o) => dash(o.platform) },
+  { key: 'quantity', label: 'Q.tà', numeric: true, cell: (o) => formatCryptoQuantity(o.quantity) },
+  { key: 'price', label: 'Prezzo', numeric: true, cell: (o) => formatCryptoPrice(o.price) },
+  { key: 'subtotal', label: 'Subtotale', numeric: true, cell: (o) => formatMoney(o.subtotal) },
+  { key: 'fee', label: 'Commissione', numeric: true, cell: (o) => formatMoney(o.fee) },
+  { key: 'total', label: 'Totale', numeric: true, cell: (o) => <b>{formatMoney(o.total)}</b> },
+  { key: 'tags', label: 'Tags', title: (o) => o.tags ?? '', cell: (o) => o.tags },
+];
+
+/** Colonne della vista Raggruppate: riga del gruppo e, per ciascuna, la cella delle operazioni annidate. */
+const sign = (o: CryptoOperation) => (o.operation === 'SELL' ? '−' : '');
+const GROUP_COLUMNS: TableColumn<CryptoPosition, CryptoOperation>[] = [
+  { key: 'crypto', label: 'Crypto', sortKey: 'name', locked: true, title: (g) => `${g.name} (${g.symbol})`, cell: nameCell,
+    nested: (o) => <>{formatDate(o.date)} · {badge(o)}</> },
+  { key: 'platform', label: 'Piattaforma', cell: (g) => dash(g.platform) },
+  { key: 'tags', label: 'Tags', title: (g) => g.tags, cell: (g) => g.tags },
+  { key: 'quantity', label: 'Q.tà', numeric: true, cell: (g) => formatCryptoQuantity(g.quantity), nested: (o) => <>{sign(o)}{formatCryptoQuantity(o.quantity)}</> },
+  { key: 'invested', label: 'Investito', numeric: true, cell: (g) => formatMoney(g.invested), nested: (o) => <>{sign(o)}{formatMoney(o.total)}</> },
+  { key: 'fees', label: 'Commissioni', numeric: true, cell: (g) => formatMoney(g.fees), nested: (o) => formatMoney(o.fee) },
+  { key: 'avgPrice', label: 'Prezzo medio', numeric: true, cell: (g) => (g.avgPrice ? formatCryptoPrice(g.avgPrice) : '—'), nested: (o) => formatCryptoPrice(o.price) },
+  { key: 'operations', label: 'Operazioni', numeric: true, cell: (g) => g.operations },
+];
+
+const PICKER_GROUPS = [
+  toPickerGroup('positions', 'Posizioni', POSITION_COLUMNS),
+  toPickerGroup('operations', 'Operazioni', OPERATION_COLUMNS),
+  toPickerGroup('groups', 'Raggruppate', GROUP_COLUMNS),
+];
 
 /**
- * Sezione Crypto: recap, tabella delle posizioni aperte (per simbolo + piattaforma + tag), e sotto le operazioni
- * (elenco piatto oppure raggruppate con le operazioni espandibili). Tutto segue il filtro Data (default «Tutto»)
- * e la ricerca. Stesse regole degli ETF, con quantità e prezzi fino a 8 decimali (vedi `crypto/calc.ts`).
+ * Sezione Crypto: recap, tabella delle posizioni aperte (per simbolo + piattaforma + tag), le operazioni
+ * (elenco piatto oppure raggruppate con le operazioni espandibili) e in fondo i grafici. Tutto segue il filtro
+ * Data (default «Tutto») e la ricerca; le colonne si scelgono dal menu «Colonne» (salvato per utente).
+ * Stesse regole degli ETF, con quantità e prezzi fino a 8 decimali (vedi `crypto/calc.ts`).
  */
 export function CryptoPage() {
   const [period, setPeriod] = useState(defaultPeriod('all'));
@@ -32,6 +88,7 @@ export function CryptoPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const columns = useColumnPrefs('crypto');
 
   const overview = useAsync(
     () => api.getCryptoOverview(period, search || undefined),
@@ -103,15 +160,14 @@ export function CryptoPage() {
   const toggle = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const actionButtons = (op: CryptoOperation) => (
-    <td className="actions" onClick={(e) => e.stopPropagation()}>
+    <>
       <button title="Modifica" aria-label="Modifica operazione" data-testid={`crypto-edit-${op.id}`} onClick={() => setEditing({ op })}>✎</button>
       <button title="Elimina" aria-label="Elimina operazione" className="danger" data-testid={`crypto-delete-${op.id}`} onClick={() => removeOperation(op)}>🗑</button>
-    </td>
+    </>
   );
 
   const recap = data?.recap;
-  const plClass = (n: number | null) => (n === null ? '' : n >= 0 ? 'positive' : 'negative');
-  const dash = (p: string) => p || '—';
+  const loaded = Boolean(data);
 
   return (
     <div>
@@ -126,6 +182,7 @@ export function CryptoPage() {
 
       <PeriodFilterBar value={period} onChange={setPeriod}>
         <SearchBox value={searchText} onChange={setSearchText} placeholder="Cerca in nome, simbolo, piattaforma, tag, tipo, data…" />
+        <ColumnPicker groups={PICKER_GROUPS} hidden={columns.hidden} onChange={columns.change} onReset={columns.reset} />
       </PeriodFilterBar>
       {error && <p className="error" role="alert" data-testid="crypto-error">{error}</p>}
       {overview.error && <p className="error">{overview.error}</p>}
@@ -145,41 +202,11 @@ export function CryptoPage() {
 
       <section className="card" data-testid="crypto-positions">
         <div className="card-head"><h3>Posizioni</h3></div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <SortableTh label="Crypto" sortKey="name" sort={positionsSort.sort} onSort={positionsSort.toggle} />
-                <SortableTh label="Q.tà" sortKey="quantity" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="Piattaforma" sortKey="platform" sort={positionsSort.sort} onSort={positionsSort.toggle} />
-                <SortableTh label="Tags" sortKey="tags" sort={positionsSort.sort} onSort={positionsSort.toggle} />
-                <SortableTh label="Investito" sortKey="invested" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="Valore" sortKey="value" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="Prezzo e Data quotazione" sortKey="price" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-                <SortableTh label="P/L" sortKey="pl" sort={positionsSort.sort} onSort={positionsSort.toggle} numeric />
-              </tr>
-            </thead>
-            <tbody>
-              {positions.map((p) => (
-                <tr key={p.key} data-testid="crypto-position-row" data-symbol={p.symbol}>
-                  <td className="text" title={`${p.name} (${p.symbol})`}>
-                    <b>{p.name}</b><br /><small className="muted">{p.symbol}{p.ticker ? ` · ${p.ticker}` : ''}</small>
-                  </td>
-                  <td className="num" data-testid="crypto-position-quantity">{formatCryptoQuantity(p.quantity)}</td>
-                  <td className="text">{dash(p.platform)}</td>
-                  <td className="text" title={p.tags}>{p.tags}</td>
-                  <td className="num" data-testid="crypto-position-invested">{formatMoney(p.invested)}</td>
-                  <td className="num" data-testid="crypto-position-value">{p.value === null ? '—' : formatMoney(p.value)}</td>
-                  <td className="num price-cell" data-testid="crypto-position-price"><PriceCell p={p} /></td>
-                  <td className={`num ${plClass(p.pl)}`} data-testid="crypto-position-pl">
-                    {p.pl === null ? '—' : <>{formatMoney(p.pl)} {p.plPct !== null && <small>({p.plPct > 0 ? '+' : ''}{formatNumber(p.plPct)}%)</small>}</>}
-                  </td>
-                </tr>
-              ))}
-              {data && positions.length === 0 && <tr><td colSpan={8} className="empty" data-testid="crypto-positions-empty">Nessuna posizione aperta</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <ColumnTable
+          tableId="positions" columns={POSITION_COLUMNS} hidden={columns.hidden} sort={positionsSort.sort} onSort={positionsSort.toggle}
+          rows={positions} rowKey={(p) => p.key} rowTestId="crypto-position-row" rowAttrs={(p) => ({ 'data-symbol': p.symbol })}
+          loaded={loaded} emptyText="Nessuna posizione aperta" emptyTestId="crypto-positions-empty"
+        />
       </section>
 
       <section className="card" data-testid="crypto-operations">
@@ -192,99 +219,28 @@ export function CryptoPage() {
         </div>
 
         {view === 'operations' ? (
-          <div className="table-scroll">
-            <table data-testid="crypto-operations-table">
-              <thead>
-                <tr>
-                  <SortableTh label="Data" sortKey="date" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Operazione" sortKey="operation" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Crypto" sortKey="name" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Piattaforma" sortKey="platform" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <SortableTh label="Q.tà" sortKey="quantity" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Prezzo" sortKey="price" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Subtotale" sortKey="subtotal" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Commissione" sortKey="fee" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Totale" sortKey="total" sort={operationsSort.sort} onSort={operationsSort.toggle} numeric />
-                  <SortableTh label="Tags" sortKey="tags" sort={operationsSort.sort} onSort={operationsSort.toggle} />
-                  <th className="actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {operations.map((o) => (
-                  <tr key={o.id} data-testid="crypto-operation-row">
-                    <td>{formatDate(o.date)}</td>
-                    <td><span className={`badge ${o.operation === 'BUY' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operation]}</span></td>
-                    <td className="text" title={`${o.name} (${o.symbol})`}><b>{o.name}</b><br /><small className="muted">{o.symbol}</small></td>
-                    <td className="text">{dash(o.platform)}</td>
-                    <td className="num">{formatCryptoQuantity(o.quantity)}</td>
-                    <td className="num">{formatCryptoPrice(o.price)}</td>
-                    <td className="num">{formatMoney(o.subtotal)}</td>
-                    <td className="num">{formatMoney(o.fee)}</td>
-                    <td className="num"><b>{formatMoney(o.total)}</b></td>
-                    <td className="text" title={o.tags ?? ''}>{o.tags}</td>
-                    {actionButtons(o)}
-                  </tr>
-                ))}
-                {data && operations.length === 0 && <tr><td colSpan={11} className="empty">Nessuna operazione</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <ColumnTable
+            tableId="operations" testId="crypto-operations-table" columns={OPERATION_COLUMNS} hidden={columns.hidden}
+            sort={operationsSort.sort} onSort={operationsSort.toggle}
+            rows={operations} rowKey={(o) => o.id} rowTestId="crypto-operation-row" actions={actionButtons}
+            loaded={loaded} emptyText="Nessuna operazione"
+          />
         ) : (
-          <div className="table-scroll">
-            <table data-testid="crypto-groups-table">
-              <thead>
-                <tr>
-                  <th />
-                  <SortableTh label="Crypto" sortKey="name" sort={groupsSort.sort} onSort={groupsSort.toggle} />
-                  <SortableTh label="Piattaforma" sortKey="platform" sort={groupsSort.sort} onSort={groupsSort.toggle} />
-                  <SortableTh label="Tags" sortKey="tags" sort={groupsSort.sort} onSort={groupsSort.toggle} />
-                  <SortableTh label="Q.tà" sortKey="quantity" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Investito" sortKey="invested" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Commissioni" sortKey="fees" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Prezzo medio" sortKey="avgPrice" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <SortableTh label="Operazioni" sortKey="operations" sort={groupsSort.sort} onSort={groupsSort.toggle} numeric />
-                  <th className="actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((g) => {
-                  const open = expanded.has(g.key);
-                  return (
-                    <Fragment key={g.key}>
-                      <tr className="clickable group-row" data-testid="crypto-group-row" data-symbol={g.symbol} onClick={() => toggle(g.key)}>
-                        <td className="caret-cell" aria-hidden="true">{open ? '▾' : '▸'}</td>
-                        <td className="text" title={`${g.name} (${g.symbol})`}><b>{g.name}</b><br /><small className="muted">{g.symbol}</small></td>
-                        <td className="text">{dash(g.platform)}</td>
-                        <td className="text" title={g.tags}>{g.tags}</td>
-                        <td className="num">{formatCryptoQuantity(g.quantity)}</td>
-                        <td className="num">{formatMoney(g.invested)}</td>
-                        <td className="num">{formatMoney(g.fees)}</td>
-                        <td className="num">{g.avgPrice ? formatCryptoPrice(g.avgPrice) : '—'}</td>
-                        <td className="num">{g.operations}</td>
-                        <td />
-                      </tr>
-                      {open && (opsByGroup.get(g.key) ?? []).map((o) => (
-                        <tr key={o.id} className="nested" data-testid="crypto-nested-row">
-                          <td />
-                          <td className="text">{formatDate(o.date)} · <span className={`badge ${o.operation === 'BUY' ? 'buy' : 'sell'}`}>{TYPE_LABEL[o.operation]}</span></td>
-                          <td /><td />
-                          <td className="num">{o.operation === 'SELL' ? '−' : ''}{formatCryptoQuantity(o.quantity)}</td>
-                          <td className="num">{o.operation === 'SELL' ? '−' : ''}{formatMoney(o.total)}</td>
-                          <td className="num">{formatMoney(o.fee)}</td>
-                          <td className="num">{formatCryptoPrice(o.price)}</td>
-                          <td />
-                          {actionButtons(o)}
-                        </tr>
-                      ))}
-                    </Fragment>
-                  );
-                })}
-                {data && groups.length === 0 && <tr><td colSpan={10} className="empty">Nessuna operazione</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <ColumnTable<CryptoPosition, CryptoOperation>
+            tableId="groups" testId="crypto-groups-table" columns={GROUP_COLUMNS} hidden={columns.hidden}
+            sort={groupsSort.sort} onSort={groupsSort.toggle}
+            rows={groups} rowKey={(g) => g.key} rowTestId="crypto-group-row" rowAttrs={(g) => ({ 'data-symbol': g.symbol })}
+            expandable={{
+              isOpen: (g) => expanded.has(g.key), toggle: (g) => toggle(g.key),
+              children: (g) => opsByGroup.get(g.key) ?? [], childKey: (o) => o.id, childTestId: 'crypto-nested-row',
+            }}
+            nestedActions={actionButtons}
+            loaded={loaded} emptyText="Nessuna operazione"
+          />
         )}
       </section>
+
+      {data && <CryptoCharts positions={data.positions} />}
 
       {editing && data && (
         <CryptoOperationForm initial={editing.op} assets={data.assets} platforms={data.platforms} onSave={saveOperation} onCancel={() => setEditing(null)} />
@@ -292,7 +248,7 @@ export function CryptoPage() {
       {pricesOpen && (
         <CryptoPricesDialog
           onClose={() => setPricesOpen(false)}
-          onSaved={(count) => { setPricesOpen(false); setInfo(`Prezzi aggiornati: ${count} ${count === 1 ? 'crypto' : 'crypto'}.`); reload(); }}
+          onSaved={(count) => { setPricesOpen(false); setInfo(`Prezzi aggiornati: ${count} crypto.`); reload(); }}
         />
       )}
     </div>
