@@ -1,6 +1,6 @@
 {
   "name": "mybudgets-electron",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "myBudgets - gestione del budget personale (app desktop Electron)",
   "main": "dist/main/main/main.js",
@@ -19,13 +19,11 @@
     "dist:win": "node scripts/dist.cjs win",
     "dist:mac": "node scripts/dist.cjs mac",
     "dist:linux": "node scripts/dist.cjs linux",
-    "test:packaged": "playwright test --config playwright.packaged.config.ts"
+    "test:packaged": "playwright test --config playwright.packaged.config.ts",
+    "audit:prod": "npm audit --omit=dev --audit-level=moderate"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3"
-  },
-  "optionalDependencies": {
-    "mysql2": "^3.24.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
@@ -43,12 +41,9 @@
     "vite": "^8.3.6",
     "vitest": "^5.1.0"
   },
-  "author": {
-    "name": "MyBudgets",
-    "email": "noreply@mybudgets.local"
-  },
+  "author": "Nome",
   "homepage": "https://github.com/your-account/mybudgets-electron",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "build": {
     "appId": "com.mybudgets.app",
     "productName": "MyBudgets",

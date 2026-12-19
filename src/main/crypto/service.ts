@@ -11,6 +11,7 @@ import { mapPool } from '../services/pool';
 import { fetchYahooQuote, YAHOO_BASE_URL } from '../etf/yahoo';
 import { buildGroups, buildRecap, QUANTITY_EPSILON, recapByYear, type CryptoPriceInfo } from './calc';
 import { CryptoRepository, SYMBOL_RE } from './repository';
+import { round2, round8 } from '../../shared/math';
 
 export interface CryptoServiceDeps {
   now?: () => Date;
@@ -23,13 +24,11 @@ export interface CryptoServiceDeps {
 }
 
 /** Valuta in cui l'app tiene i prezzi crypto: un ticker che quota in altra valuta viene rifiutato. */
-export const CRYPTO_CURRENCY = 'EUR';
+const CRYPTO_CURRENCY = 'EUR';
 
 /** Ticker Yahoo proposto per un simbolo senza ticker salvato: `BTC` → `BTC-EUR`. */
-export const defaultTicker = (symbol: string) => `${symbol}-${CRYPTO_CURRENCY}`;
+const defaultTicker = (symbol: string) => `${symbol}-${CRYPTO_CURRENCY}`;
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const round8 = (n: number) => Math.round((n + Number.EPSILON) * 100_000_000) / 100_000_000;
 
 /** Sezione Crypto: panoramica filtrata, operazioni, prezzi da Yahoo Finance ed esportazione. */
 export class CryptoService {

@@ -1,9 +1,8 @@
 import { isEntityKey } from '../shared/entities';
 import type { ApiContract, AuthApiContract } from '../shared/api';
-import type { AppInfo, MysqlConnectionConfig, Period } from '../shared/types';
+import type { AppInfo, Period } from '../shared/types';
 import type { Database } from './db/database';
-import { MysqlDatabase } from './db/mysqlDatabase';
-import { DomainError, validationError } from './errors';
+import { validationError } from './errors';
 import { CrudRepository } from './repositories/crudRepository';
 import { LookupRepository } from './repositories/lookupRepository';
 import { ReportRepository } from './repositories/reportRepository';
@@ -15,11 +14,11 @@ import { exportEntityCsv } from './services/entityCsvExport';
 import { CryptoService } from './crypto/service';
 import { EtfService } from './etf/service';
 import { AnalysisService } from './services/analysis';
+import { DatabaseAdmin } from './services/databaseAdmin';
 import { ColumnPreferences } from './services/columnPreferences';
 import { buildInvestmentsCharts, buildSavingsCharts } from './services/savingsCharts';
 import { AppSettingsService, CurrencyService } from './services/registryTables';
 import { getEntrySuggestions } from './services/suggestions';
-import { importFromDatabase } from './services/mysqlImporter';
 import type { AuthService } from './auth/authService';
 import { assertAdmin } from './auth/permissions';
 import type { BackupService } from './services/backup';
@@ -30,8 +29,6 @@ export interface ApiDependencies {
   userContext: UserContext;
   appVersion: string;
   dbPath: string;
-  /** Iniettabile nei test per sostituire la connessione MySQL. */
-  connectSource?: (config: MysqlConnectionConfig) => Promise<Database>;
   now?: () => Date;
   /**
    * Chiamata dopo un'importazione che può aver sostituito gli utenti. Di default ricrea
@@ -39,6 +36,8 @@ export interface ApiDependencies {
    * la sostituisce con la verifica della sessione.
    */
   afterImport?: () => Promise<void>;
+  /** Cartella dei dati di default da ricaricare dopo il Reset del database (assente = non si ricaricano). */
+  defaultsDir?: string;
   /** Servizio di backup (assente nei test che non ne hanno bisogno). */
   backup?: BackupService;
   /** Sostituibile nei test per i prezzi ETF (per default il `fetch` di Node/Electron). */
@@ -47,7 +46,7 @@ export interface ApiDependencies {
 
 /** Metodi che riguardano l'intero database: riservati agli amministratori (vedi `auth/permissions.ts`). */
 export const ADMIN_ONLY_METHODS = [
-  'listDatabaseTables', 'exportDatabaseCsv', 'inspectDatabaseCsv', 'importDatabaseCsv', 'importFromMysql',
+  'listDatabaseTables', 'getDatabaseOverview', 'resetDatabase', 'exportDatabaseCsv', 'inspectDatabaseCsv', 'importDatabaseCsv',
   'getBackupSettings', 'saveBackupSettings', 'runBackupNow',
   'listAppSettings', 'updateAppSetting', 'deleteAppSetting',
 ] as const;
@@ -87,6 +86,7 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const analysis = new AnalysisService(db, now);
   const currencies = new CurrencyService(db, now);
   const appSettings = new AppSettingsService(db, now);
+  const databaseAdmin = new DatabaseAdmin(db, { dbPath: deps.dbPath, defaultsDir: deps.defaultsDir, now });
   const crypto = new CryptoService(db, { now, fetchFn: deps.fetchFn });
   const needBackup = () => {
     if (!deps.backup) throw validationError('Backup non disponibile');
@@ -96,7 +96,12 @@ export function createApi(deps: ApiDependencies): ApiContract {
   const api: ApiContract = {
     async appInfo(): Promise<AppInfo> {
       const user = await db.queryOne<{ username: string }>('SELECT `username` FROM `user` WHERE `id` = ?', [uid()]);
-      return { version: deps.appVersion, userId: uid(), username: user?.username ?? '?', dbPath: deps.dbPath };
+      const sqlite = await db.queryOne<{ v: string }>('SELECT sqlite_version() AS v');
+      const versions = process.versions as Record<string, string | undefined>; // `electron` e `chrome` esistono solo dentro Electron
+      return {
+        version: deps.appVersion, userId: uid(), username: user?.username ?? '?', dbPath: deps.dbPath,
+        runtime: { electron: versions.electron ?? '—', chrome: versions.chrome ?? '—', node: versions.node ?? '—', sqlite: sqlite?.v ?? '—' },
+      };
     },
     getLookups: () => lookups.getAll(uid()),
 
@@ -151,6 +156,15 @@ export function createApi(deps: ApiDependencies): ApiContract {
     getColumnPreferences: async (section) => columnPrefs.getEffective(uid(), section),
     saveColumnPreferences: async (section, hidden) => columnPrefs.save(uid(), section, hidden),
 
+    getFirstEntryYear: async () => reports.getFirstEntryYear(uid()),
+
+    getDatabaseOverview: async () => databaseAdmin.listTables(),
+    async resetDatabase(confirmation) {
+      const result = await databaseAdmin.reset(confirmation);
+      await afterImport(); // la sessione dell'utente connesso non esiste più: si riverifica
+      return result;
+    },
+
     getDashboard: async (period) => reports.getDashboard(uid(), assertPeriod(period)),
     getAccountsWithBalance: async (search) => {
       const rows = await reports.getAccountsWithBalance(uid());
@@ -202,26 +216,6 @@ export function createApi(deps: ApiDependencies): ApiContract {
     getBackupSettings: async () => needBackup().getSettings(),
     saveBackupSettings: async (input) => needBackup().saveSettings(input),
     runBackupNow: async () => needBackup().runBackup('manual'),
-
-    async importFromMysql(config) {
-      const connect = deps.connectSource ?? ((c) => MysqlDatabase.connect(c));
-      let source: Database;
-      try {
-        source = await connect(config);
-      } catch (err) {
-        throw new DomainError('IMPORT', `Connessione a MySQL non riuscita: ${(err as Error).message}`);
-      }
-      try {
-        const result = await importFromDatabase(source, db, { defaultUserId: uid() });
-        await afterImport();
-        return result;
-      } catch (err) {
-        if (err instanceof DomainError) throw err;
-        throw new DomainError('IMPORT', `Importazione non riuscita: ${(err as Error).message}`);
-      } finally {
-        await source.close();
-      }
-    },
   };
 
   // Guardia: OGNI metodo dei dati richiede un utente connesso, anche quelli che

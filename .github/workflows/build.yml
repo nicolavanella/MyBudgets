@@ -39,6 +39,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Vulnerabilità delle dipendenze dell'app (quelle che finiscono nell'installer)
+        run: npm run audit:prod
       - run: npm run typecheck
       - run: npm test
       - name: Test end-to-end (solo Linux, serve un display virtuale)

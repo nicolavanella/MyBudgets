@@ -7,7 +7,7 @@ import { stringifyCsv } from './csv';
 /** Righe mostrate nella tabella dei risultati. */
 export const MAX_ROWS = 10_000;
 /** Righe massime dell'esportazione CSV dei risultati. */
-export const MAX_EXPORT_ROWS = 100_000;
+const MAX_EXPORT_ROWS = 100_000;
 const MAX_SQL_LENGTH = 20_000;
 const MAX_NAME_LENGTH = 100;
 

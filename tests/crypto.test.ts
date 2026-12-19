@@ -3,12 +3,12 @@ import { createApi } from '../src/main/api';
 import { runMigrations } from '../src/main/db/migrate';
 import { IMPORT_TABLES, SQLITE_MIGRATIONS } from '../src/main/db/schema';
 import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
-import { buildGroups, buildRecap, round8 } from '../src/main/crypto/calc';
+import { buildGroups, buildRecap } from '../src/main/crypto/calc';
+import { round8 } from '../src/shared/math';
 import { parseCryptoOperation } from '../src/main/crypto/repository';
 import { CryptoService } from '../src/main/crypto/service';
 import { parseCsv } from '../src/main/services/csv';
 import { exportDatabaseCsv, importDatabaseCsv } from '../src/main/services/dbCsv';
-import { importFromDatabase } from '../src/main/services/mysqlImporter';
 import { FixedUserContext } from '../src/main/userContext';
 import type { CryptoOperation, CryptoOperationInput, Period } from '../src/shared/types';
 import { createFixture, type Fixture } from './helpers';
@@ -244,20 +244,6 @@ describe('database: tabelle crypto in esportazione e importazione', () => {
     const rows = await target.query<{ isDefaultIncome: number; isDefaultExpense: number }>('SELECT isDefaultIncome, isDefaultExpense FROM account');
     expect(rows).toHaveLength(3);
     expect(rows.every((a) => a.isDefaultIncome === 0 && a.isDefaultExpense === 0)).toBe(true);
-  });
-
-  it('importazione da MySQL (sorgente senza colonne predefinito né tabelle crypto) funziona', async () => {
-    const target = SqliteDatabase.open(':memory:');
-    await runMigrations(target, SQLITE_MIGRATIONS);
-    const source = { query: async (sql: string) => {
-      const t = /FROM `(\w+)`/.exec(sql)![1];
-      if (t === 'user') return [{ id: 3, username: 'm', fullname: 'm', email: 'm@t.it', password: 'x', role: 'user' }];
-      if (t === 'account') return [{ id: 1, userID: 3, name: 'C', currency: 'EUR', start_amount: 0 }];
-      if (t === 'currency') return [{ code: 'EUR', name: 'Euro', symbol: '€' }];
-      return [];
-    } } as never;
-    await importFromDatabase(source, target, { defaultUserId: 3 });
-    expect(await target.queryOne('SELECT isDefaultIncome, isDefaultExpense FROM account')).toEqual({ isDefaultIncome: 0, isDefaultExpense: 0 });
   });
 
   it('eliminare un utente elimina anche le sue operazioni crypto; sostituire gli utenti senza crypto è rifiutato', async () => {

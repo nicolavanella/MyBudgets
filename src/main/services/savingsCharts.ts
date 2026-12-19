@@ -1,7 +1,7 @@
 import type { InvestmentsCharts, Row, SavingsCharts, SavingsSlice } from '../../shared/types';
 import { normalizeText } from '../../shared/text';
+import { round2 } from '../../shared/math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Somma degli importi attuali per etichetta (le sole somme positive finiscono nella torta), dal valore maggiore. */
 function slices(entries: { key: string; label: string; amount: number }[]): SavingsSlice[] {

@@ -37,9 +37,10 @@ describe('configurazione degli installer (F22)', () => {
     expect(existsSync(join(root, 'node_modules', 'better-sqlite3', 'prebuilds', 'linux-x64.node'))).toBe(true);
   });
 
-  it('a runtime serve solo better-sqlite3 (mysql2 opzionale); il resto è dipendenza di sviluppo', () => {
+  it('a runtime serve solo better-sqlite3; il resto è dipendenza di sviluppo', () => {
     expect(Object.keys(pkg.dependencies)).toEqual(['better-sqlite3']);
-    expect(Object.keys(pkg.optionalDependencies ?? {})).toEqual(['mysql2']);
+    expect(pkg.optionalDependencies).toBeUndefined(); // nessuna dipendenza opzionale (MySQL è stato rimosso)
+    expect(JSON.stringify(pkg)).not.toMatch(/mysql/i);
     for (const d of ['electron', 'electron-builder', 'react', 'react-dom', 'chart.js', 'vite']) expect(pkg.devDependencies[d], d).toBeDefined();
   });
 

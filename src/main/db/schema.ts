@@ -1,9 +1,8 @@
 /**
  * Schema SQLite e migrazioni.
  *
- * Lo schema v1 replica la struttura del DB MySQL originale (dump 2026-10-01):
- * stessi nomi di tabelle e colonne, per rendere banali sia l'importazione da
- * MySQL sia un eventuale ritorno a MySQL. Differenze di tipo:
+ * Lo schema v1 nasce dalla struttura del database originale (dump 2026-10-01);
+ * le migrazioni successive lo hanno esteso. Tipi usati:
  *  - DECIMAL -> REAL, DATE/DATETIME/TIMESTAMP -> TEXT ('YYYY-MM-DD[ HH:MM:SS]'),
  *    tinyint(1) -> INTEGER, ENUM -> TEXT con CHECK;
  *  - `modifiedAt` non si aggiorna da solo (SQLite non ha ON UPDATE): lo
@@ -21,7 +20,7 @@ const TS = "TEXT DEFAULT CURRENT_TIMESTAMP";
 export const SQLITE_MIGRATIONS: Migration[] = [
   {
     version: 1,
-    name: 'schema iniziale (replica del dump MySQL)',
+    name: 'schema iniziale',
     statements: [
       `CREATE TABLE \`user\` (
         \`id\` INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -464,7 +463,7 @@ function cols(spec: string): ImportColumn[] {
 }
 
 /**
- * Tabelle importabili/esportabili come CSV e copiate dall'importazione MySQL,
+ * Tabelle importabili/esportabili come CSV,
  * in ordine di dipendenza (le tabelle "padre" prima delle "figlie"), con
  * l'elenco esplicito delle colonne e il loro tipo (usato per validare i CSV).
  */
@@ -488,7 +487,6 @@ export const IMPORT_TABLES: ImportTable[] = [
   { table: 'saved_query', columns: cols('id:i userID:i name sql updatedAt:t') },
 ];
 
-export const IMPORT_TABLE_NAMES = IMPORT_TABLES.map((t) => t.table);
 
 /**
  * Tabelle i cui dati vengono ELIMINATI A CASCATA (ON DELETE CASCADE) quando si

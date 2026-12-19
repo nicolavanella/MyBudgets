@@ -3,7 +3,6 @@ import { validationError } from '../errors';
 
 /** Sezioni con il selettore delle colonne. */
 export const COLUMN_SECTIONS = ['expense', 'income', 'saving', 'investment', 'etf', 'crypto', 'account'] as const;
-export type ColumnSection = (typeof COLUMN_SECTIONS)[number];
 
 export const COLUMN_KEY_RE = /^[A-Za-z0-9_.]{1,60}$/;
 const KEY_RE = COLUMN_KEY_RE;
@@ -63,7 +62,7 @@ export class ColumnPreferences {
 }
 
 /** Elenco JSON di chiavi di colonna → array (le chiavi non valide si scartano); `null` se non è un elenco. */
-export function parseHiddenList(value: string | null | undefined): string[] | null {
+function parseHiddenList(value: string | null | undefined): string[] | null {
   if (!value) return null;
   try {
     const parsed: unknown = JSON.parse(value);

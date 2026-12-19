@@ -3,7 +3,7 @@ import { DomainError } from '../errors';
 
 /**
  * Chi può usare le funzioni che riguardano l'INTERO database (esportazione e
- * importazione, importazione da MySQL, backup): gli amministratori.
+ * importazione, backup): gli amministratori.
  *
  * Per non bloccare nessuno: se nel database NON esiste alcun amministratore
  * (es. utenti importati da un altro sistema), la funzione è aperta a tutti gli

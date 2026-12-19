@@ -11,9 +11,9 @@ Node.js 22 o superiore e npm.
 npm install
 npm start          # compila e avvia l'app
 ```
-Il database SQLite si trova nella cartella dati dell'app (visibile in *Impostazioni → Informazioni*).
+Il database SQLite si trova nella cartella dati dell'app (visibile in *Impostazioni → Info*).
 Al primo avvio è vuoto: crea prima gruppi e categorie in *Anagrafiche* e un conto in *Conti*,
-oppure importa i dati esistenti da *Impostazioni → Importa da MySQL*.
+oppure importa i dati esistenti da CSV in *Impostazioni → Esporta/Importa database (CSV)*.
 
 ## Funzioni principali
 Home, Entrate, Spese, Risparmi, Investimenti, Conti (con movimenti e trasferimenti), Recap, Patrimonio, Anagrafiche, Impostazioni.
@@ -53,7 +53,7 @@ Ogni utente vede solo i propri dati; gruppi, categorie e valute sono condivisi. 
 
 ## Profilo, permessi e backup
 - **Profilo:** clicca il tuo nome utente in alto per modificare nome utente, nome completo ed email e per cambiare la password.
-- **Amministratori:** il primo account registrato (o un account esistente con ruolo `admin`) può usare le funzioni sull'intero database: backup, esporta/importa database, importa da MySQL. Se nel database non c'è alcun amministratore, sono aperte a tutti.
+- **Amministratori:** il primo account registrato (o un account esistente con ruolo `admin`) può usare le funzioni sull'intero database: backup, esporta/importa database, elenco delle tabelle e Reset. Se nel database non c'è alcun amministratore, sono aperte a tutti.
 - **Backup automatico** (Impostazioni → Backup automatico): scegli una cartella e attiva la casella; alla chiusura dell'app viene salvata una copia completa del database (`mybudgets-backup-AAAA-MM-GG_HHMMSS.sqlite`), massimo 10 copie (poi la più vecchia viene sostituita). I backup **non sono cifrati** e contengono i dati di tutti gli utenti: conservali in un posto sicuro (una cartella sincronizzata con il cloud è comoda, ma valuta la riservatezza).
   Per ripristinare un backup: chiudi l'app e sostituisci il file `mybudgets.sqlite` (percorso in Impostazioni → Informazioni) con la copia, rinominandola.
 
@@ -103,12 +103,6 @@ src/renderer/   interfaccia React
 tests/          unitari e integrazione      e2e/   end-to-end
 ```
 
-## Passare a MySQL / importare da MySQL
-- **Importare**: *Impostazioni → Importa da MySQL* (host, porta, utente, password, database). La sorgente è solo letta; i dati dell'app vengono sostituiti.
-  Richiede il modulo opzionale `mysql2` (`npm install mysql2`, già presente come dipendenza opzionale).
-- **Usare MySQL come database principale**: i repository usano solo l'interfaccia `Database` (`src/main/db/database.ts`)
-  e SQL portabile; esiste già `MysqlDatabase`. Mancano lo schema MySQL e la scelta del database da configurazione.
-
 ## Risparmi: grafici
 Sotto la tabella: una **torta** per nome o per conto (segue filtro Data e ricerca) e **barre a coppie per anno** con il risparmiato nell'anno e il totale con gli anni precedenti.
 
@@ -117,12 +111,20 @@ Dal menu **Analisi** (dopo Anagrafiche) scrivi una query SQL di sola lettura (SE
 > Attenzione: la query vede tutte le tabelle del database, compresi i dati degli altri utenti.
 
 ## Impostazioni
-Divise in schede: Info, Backup automatico, Esporta/Importa database (CSV) e Database MySQL (le ultime tre per gli amministratori).
+Divise in schede (le ultime tre per gli amministratori):
+- **Info**: icona, nome, versione, descrizione, autore, tecnologie usate, licenza (link al testo del file `LICENSE`), utente e database.
+- **Backup automatico** e **Esporta/Importa database (CSV)**.
+- **Database**: elenco delle tabelle con il numero di elementi e pulsante **Reset**, che ricrea il database da zero (cancella tutto, utenti compresi, dopo aver salvato una copia del file e chiesto di scrivere RESET).
 
 ## Anagrafiche
 In ordine: Gruppi di categorie, Categorie, **Valute**, Pagatori e **app_settings**. Le valute si aggiungono e si modificano (il codice no); una valuta in uso non si elimina. **app_settings** (solo amministratori) contiene anche le **colonne nascoste di default** di ogni sezione (`columns.default:…`), che si cambiano spuntando le colonne.
 
 ## Investimenti e Conti
 - **Investimenti**: sotto la tabella una torta per nome o per conto e barre per anno (investito nell'anno e totale con gli anni precedenti).
+- **Filtro Anno**: parte dal primo anno in cui hai una voce e arriva a un anno nel futuro.
 - **Conti**: barra di ricerca (nome, banca, IBAN, BIC/SWIFT…) e menu «Colonne».
 - **Recap**: la tabella parte dall'anno più recente.
+
+## Sicurezza e dipendenze
+- `npm run audit:prod` controlla le vulnerabilità delle dipendenze che finiscono nell'applicazione (deve dare 0). `npm audit` e `npm outdated` mostrano anche gli strumenti di sviluppo.
+- La finestra dell'app non apre nuove finestre, non naviga fuori dalla propria pagina e non concede permessi del browser.

@@ -177,7 +177,7 @@ export class AuthService {
 
   /**
    * Imposta la password di un account senza password utilizzabile (database di versioni
-   * precedenti o importato da MySQL) e lo connette. I dati dell'account restano suoi.
+   * precedenti o importato da CSV) e lo connette. I dati dell'account restano suoi.
    */
   async claimAccount(input: ClaimInput): Promise<PublicUser> {
     const user = await this.userById(Number(input.userId));

@@ -197,11 +197,30 @@ test('patrimonio: salva e aggiorna min/max', async () => {
   await expect(cells.nth(4)).toContainText('1.500,00'); // max
 });
 
-test('impostazioni: informazioni e sezione MySQL', async () => {
+test('impostazioni: scheda Info con icona, nome, versione, descrizione, autore, tecnologie, licenza, utente e database', async () => {
   await nav('Impostazioni');
   await expect(page.getByTestId('app-info')).toContainText(`Versione: ${version}`);
-  await page.getByTestId('settings-tab-mysql').click();
-  await expect(page.getByRole('button', { name: 'Importa da MySQL' })).toBeDisabled();
+  await expect(page.getByTestId('app-name')).toHaveText('MyBudgets');
+  await expect(page.getByTestId('app-version')).toHaveText(`Versione: ${version}`);
+  await expect(page.getByTestId('app-description')).toContainText('Gestione personale del budget');
+  await expect(page.getByTestId('app-author')).toHaveText('Nome');
+  const tech = page.getByTestId('app-tech');
+  for (const name of ['Electron', 'Chromium', 'Node.js', 'React', 'TypeScript', 'Vite', 'Chart.js', 'better-sqlite3', 'SQLite']) await expect(tech).toContainText(name);
+  await expect(tech).toContainText(/Electron \d+\.\d+\.\d+/);
+  await expect(tech).toContainText(/React \d+\.\d+\.\d+/);
+  await expect(page.getByTestId('app-user')).toContainText('(ID 3)');
+  await expect(page.getByTestId('app-db')).toContainText('.sqlite');
+  // l'icona si carica davvero
+  await expect.poll(() => page.getByTestId('app-icon').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // la licenza è un link che mostra il testo del file LICENSE
+  await page.getByTestId('app-license-link').click();
+  await expect(page.getByTestId('license-dialog')).toBeVisible();
+  await expect(page.getByTestId('license-text')).toContainText('Copyright');
+  await page.getByTestId('license-close').click();
+  await expect(page.getByTestId('license-dialog')).toHaveCount(0);
+  // nessuna traccia di MySQL
+  await expect(page.getByTestId('settings-tab-database')).toBeVisible();
+  await expect(page.getByRole('tablist')).not.toContainText('MySQL');
 });
 
 
@@ -600,12 +619,18 @@ const inType = (l: Lk, type: string) => l.categories.filter((c) => c.groupType =
 const num = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
 
 test.describe('filtro anni, ricerca e riepiloghi (F26)', () => {
-  test('il filtro Anno parte da 10 anni fa', async () => {
+  test('il filtro Anno parte dal primo anno con una voce e arriva a un anno nel futuro', async () => {
+    const current = new Date().getFullYear();
+    // una spesa di qualche anno fa: gli anni precedenti compaiono solo se c'è una voce (serve anche ai test seguenti, che scelgono l'anno scorso)
+    const l = await call<Lk>('getLookups');
+    await call('createEntity', 'expense', { date: `${current - 3}-06-15`, name: 'Voce di qualche anno fa', categoryID: l.categories.find((c) => c.groupType === 'EXPENSE' || c.groupType === 'ANY')!.id, accountID: l.accounts[0].id, amount: 1, currency: 'EUR' });
+    const first = Math.min((await call<number | null>('getFirstEntryYear')) ?? current, current);
+    expect(first).toBeLessThanOrEqual(current - 3);
     await reopen('Spese');
     const years = page.getByTestId('period-filter').getByLabel('Anno').locator('option');
-    await expect(years).toHaveCount(12);
-    await expect(years.first()).toHaveText(String(new Date().getFullYear() - 10));
-    await expect(years.last()).toHaveText(String(new Date().getFullYear() + 1));
+    await expect(years).toHaveCount(current + 1 - first + 1);
+    await expect(years.first()).toHaveText(String(first));
+    await expect(years.last()).toHaveText(String(current + 1));
   });
 
   test('Spese: la ricerca (anche senza accenti) restringe tabella, riepiloghi e grafico, e si svuota', async () => {
@@ -1627,7 +1652,7 @@ test.describe('novità 0.10.0: tipologie dei conti, grafici Risparmi, Analisi, s
   test('Impostazioni: quattro schede (Info, Backup automatico, Esporta/Importa CSV, Database MySQL)', async () => {
     await nav('Impostazioni');
     const tabs = page.getByRole('tablist');
-    await expect(tabs.getByRole('tab')).toHaveText(['Info', 'Backup automatico', 'Esporta/Importa database (CSV)', 'Database MySQL']);
+    await expect(tabs.getByRole('tab')).toHaveText(['Info', 'Backup automatico', 'Esporta/Importa database (CSV)', 'Database']);
     await expect(page.getByTestId('settings-tab-info')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('app-info')).toBeVisible();
     for (const id of ['backup-card', 'db-export', 'db-import']) await expect(page.getByTestId(id)).toBeHidden();
@@ -1639,16 +1664,16 @@ test.describe('novità 0.10.0: tipologie dei conti, grafici Risparmi, Analisi, s
     await expect(page.getByTestId('db-export')).toBeVisible();
     await expect(page.getByTestId('db-import')).toBeVisible();
     await expect(page.getByTestId('backup-card')).toBeHidden();
-    await page.getByTestId('settings-tab-mysql').click();
-    await expect(page.getByRole('button', { name: 'Importa da MySQL' })).toBeVisible();
+    await page.getByTestId('settings-tab-database').click();
+    await expect(page.getByTestId('database-panel')).toBeVisible();
     await expect(page.getByTestId('db-export')).toBeHidden();
 
     // frecce da tastiera
-    await page.getByTestId('settings-tab-mysql').focus();
+    await page.getByTestId('settings-tab-database').focus();
     await page.keyboard.press('ArrowRight'); // dall'ultima si torna alla prima
     await expect(page.getByTestId('settings-tab-info')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.getByTestId('settings-tab-mysql')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-tab-database')).toHaveAttribute('aria-selected', 'true');
     await page.getByTestId('settings-tab-info').click();
     await expect(page.getByTestId('app-info')).toBeVisible();
   });
@@ -2116,6 +2141,102 @@ test.describe('novità 0.11.0: Anagrafiche (valute, app_settings), colonne di de
   });
 });
 
+test.describe('novità 0.12.0: scheda Database, filtro Anno, MySQL rimosso (F46-F48)', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('Database: elenco di tutte le tabelle con il numero di elementi (annullando il Reset non cambia nulla)', async () => {
+    await nav('Impostazioni');
+    await page.getByTestId('settings-tab-database').click();
+    const overview = await call<{ table: string; rows: number }[]>('getDatabaseOverview');
+    expect(overview.map((t) => t.table)).toEqual(expect.arrayContaining(['account', 'expense', 'user', 'app_settings', 'crypto', 'schema_migrations']));
+    expect(overview.some((t) => /^transaction/.test(t.table))).toBe(false);
+    const panel = page.getByTestId('database-panel');
+    await expect(panel.getByTestId('db-table-row')).toHaveCount(overview.length);
+    for (const t of overview.filter((x) => ['account', 'expense', 'user', 'category'].includes(x.table))) {
+      await expect(panel.getByTestId(`db-rows-${t.table}`), t.table).toHaveText(t.rows.toLocaleString('it-IT'));
+    }
+    await expect(panel.getByTestId('db-total')).toHaveText(overview.reduce((a, t) => a + t.rows, 0).toLocaleString('it-IT'));
+    const names = await panel.getByTestId('db-table-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-table')));
+    expect(names).toEqual([...(names as string[])].sort());
+
+    // il Reset chiede conferma: senza la parola il pulsante resta spento; annullando non succede nulla
+    await panel.getByTestId('db-reset').click();
+    await expect(page.getByTestId('db-reset-run')).toBeDisabled();
+    await page.getByTestId('db-reset-confirm').fill('reset');
+    await expect(page.getByTestId('db-reset-run')).toBeDisabled();
+    await page.getByTestId('db-reset-confirm').fill('RESET');
+    await expect(page.getByTestId('db-reset-run')).toBeEnabled();
+    await page.getByTestId('db-reset-cancel').click();
+    await expect(page.getByTestId('db-reset-dialog')).toHaveCount(0);
+    expect((await call<{ table: string; rows: number }[]>('getDatabaseOverview')).find((t) => t.table === 'user')!.rows).toBe(overview.find((t) => t.table === 'user')!.rows);
+    await page.getByTestId('settings-tab-info').click();
+  });
+
+  test('filtro Anno: dal primo anno con una voce fino a un anno nel futuro', async () => {
+    await call('createEntity', 'expense', { date: '2018-03-01', name: 'Voce antica 120', categoryID: (await call<{ categories: { id: number; groupType: string }[] }>('getLookups')).categories.find((c) => c.groupType === 'EXPENSE' || c.groupType === 'ANY')!.id, accountID: (await call<{ accounts: { id: number }[] }>('getLookups')).accounts[0].id, amount: 1, currency: 'EUR' });
+    const first = await call<number>('getFirstEntryYear');
+    expect(first).toBeLessThanOrEqual(2018);
+    const current = new Date().getFullYear();
+    for (const label of ['Spese', 'Entrate', 'Risparmi', 'Investimenti']) {
+      await nav(label);
+      await expect(page.getByLabel('Anno').first().locator('option').first()).toHaveText(String(Math.min(first, current))); // attende la risposta
+      const years = (await page.getByLabel('Anno').first().locator('option').allTextContents()).map(Number);
+      expect(years[0], label).toBe(Math.min(first, current));
+      expect(years.at(-1), label).toBe(current + 1);
+      expect(years, label).toEqual(Array.from({ length: current + 1 - years[0] + 1 }, (_, i) => years[0] + i)); // senza buchi
+    }
+  });
+});
+
+test.describe('Reset del database in un\'istanza a parte (F46)', () => {
+  test.describe.configure({ mode: 'serial' });
+  let dir: string;
+  let inst: ElectronApplication;
+  let win: Page;
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'mybudgets-reset-'));
+    ({ instance: inst, win } = await launchApp(dir));
+    await register(win, { username: 'admin', fullname: 'Amministratore', email: 'admin@e.it', password: 'Segreta123' });
+    await expect(win.getByTestId('current-user')).toContainText('admin');
+  });
+  test.afterAll(async () => { await inst.close(); });
+
+  test('Reset: copia di sicurezza, database ricreato da zero e ripartenza dalla registrazione', async () => {
+    const lk = await callOn<{ accounts: { id: number }[] }>(win, 'getLookups');
+    expect(lk.accounts).toHaveLength(0);
+    await callOn(win, 'createEntity', 'account', { name: 'Da cancellare', currency: 'EUR', start_amount: 5 });
+    await win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
+    await win.getByTestId('settings-tab-database').click();
+    await expect(win.getByTestId('db-rows-account')).toHaveText('1');
+    await expect(win.getByTestId('db-rows-user')).toHaveText('1');
+
+    await win.getByTestId('db-reset').click();
+    await win.getByTestId('db-reset-confirm').fill('RESET');
+    await win.getByTestId('db-reset-run').click();
+
+    // nessun utente: si torna alla registrazione
+    await expect(win.getByTestId('auth-page')).toBeVisible();
+    await expect(win.getByTestId('register-username')).toBeVisible();
+    // copia di sicurezza accanto al database, con i dati di prima
+    const backups = readdirSync(dir).filter((n) => n.startsWith('mybudgets-prima-del-reset-') && n.endsWith('.sqlite'));
+    expect(backups).toHaveLength(1);
+
+    // un nuovo utente: database pulito (solo i dati di default), nessuna traccia del conto di prima
+    await register(win, { username: 'nuovo', fullname: 'Nuovo', email: 'nuovo@e.it', password: 'Segreta123' });
+    await expect(win.getByTestId('current-user')).toContainText('nuovo');
+    const after = await callOn<{ accounts: { name: string }[]; categories: unknown[]; currencies: unknown[] }>(win, 'getLookups');
+    expect(after.accounts).toHaveLength(0);
+    expect(after.categories.length).toBeGreaterThan(0); // dati di default ricaricati
+    expect(after.currencies.length).toBeGreaterThan(0);
+    await win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
+    await win.getByTestId('settings-tab-database').click();
+    await expect(win.getByTestId('db-rows-user')).toHaveText('1');
+    await expect(win.getByTestId('db-rows-account')).toHaveText('0');
+    await expect(win.getByTestId('db-rows-expense')).toHaveText('0');
+  });
+});
+
 test.describe('importazione dei CSV di gruppi e categorie (stessi dati dei default)', () => {
   let app2: ElectronApplication;
   let page2: Page;
@@ -2345,7 +2466,7 @@ test.describe('accesso, registrazione e separazione dei dati', () => {
     await expect(win.getByTestId('current-user')).toContainText('luigi');
     await win.getByTestId('nav').getByRole('button', { name: 'Impostazioni', exact: true }).click();
     await expect(win.getByTestId('settings-panel-info').getByTestId('app-info')).toBeVisible(); // la scheda Info è per tutti
-    for (const tab of ['backup', 'csv', 'mysql']) { // le altre schede mostrano solo la nota riservata agli amministratori
+    for (const tab of ['backup', 'csv', 'database']) { // le altre schede mostrano solo la nota riservata agli amministratori
       await win.getByTestId(`settings-tab-${tab}`).click();
       await expect(win.getByTestId(`settings-panel-${tab}`).getByTestId('admin-only-note')).toBeVisible();
     }

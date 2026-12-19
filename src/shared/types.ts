@@ -26,6 +26,8 @@ export interface AppInfo {
   userId: number;
   username: string;
   dbPath: string;
+  /** Versioni delle tecnologie in uso (dal processo principale); «—» se non disponibili. */
+  runtime: { electron: string; chrome: string; node: string; sqlite: string };
 }
 
 export interface DashboardData {
@@ -121,18 +123,12 @@ export interface CsvExportResult {
   suggestedName: string;
 }
 
-export interface MysqlConnectionConfig {
-  host: string;
-  port: number;
-  user: string;
-  password: string;
-  database: string;
-}
-
-export interface MysqlImportResult {
-  /** Righe copiate per tabella. */
-  tables: Record<string, number>;
-  total: number;
+/** Esito del Reset del database. */
+export interface DatabaseResetResult {
+  /** Copia di sicurezza creata prima del Reset (`null` se il database non è su file). */
+  backupPath: string | null;
+  /** Le tabelle dopo il Reset, con il numero di righe. */
+  tables: DatabaseTableInfo[];
 }
 
 /** Una tabella del database con il numero di righe. */
@@ -157,7 +153,12 @@ export interface DatabaseCsvInspection {
   ignored: string[];
 }
 
-export type DatabaseImportResult = MysqlImportResult;
+/** Esito di un'importazione di CSV. */
+export interface DatabaseImportResult {
+  /** Righe copiate per tabella. */
+  tables: Record<string, number>;
+  total: number;
+}
 
 /** Utente senza dati sensibili (mai la password). */
 export interface PublicUser {

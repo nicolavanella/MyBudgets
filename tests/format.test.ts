@@ -28,10 +28,36 @@ describe('formattazione (UI)', () => {
     expect(todayIso(d)).toBe('2026-11-07');
     expect(defaultPeriod('year', d)).toEqual({ filter: 'year', month: 11, year: 2026 });
   });
-  it('anni selezionabili: da 10 anni fa a un anno nel futuro', () => {
-    const years = yearOptions(new Date(2026, 0, 1));
-    expect(years).toEqual([2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]);
-    expect(years).toHaveLength(12);
+  describe('anni selezionabili (dal primo anno con una voce a un anno nel futuro)', () => {
+    const now = new Date(2026, 11, 15);
+    it('parte dall\'anno della prima voce e arriva a un anno nel futuro', () => {
+      expect(yearOptions(2022, now)).toEqual([2022, 2023, 2024, 2025, 2026, 2027]);
+      expect(yearOptions(2026, now)).toEqual([2026, 2027]);
+      expect(yearOptions(2010, now)).toHaveLength(18);
+      expect(yearOptions(2010, now)[0]).toBe(2010);
+      expect(yearOptions(2010, now).at(-1)).toBe(2027);
+    });
+    it('senza voci: anno corrente e prossimo; senza argomenti usa la data di oggi', () => {
+      expect(yearOptions(null, now)).toEqual([2026, 2027]);
+      const y = new Date().getFullYear();
+      expect(yearOptions()).toEqual([y, y + 1]);
+    });
+    it('l\'anno corrente c\'è sempre, anche se la prima voce è futura', () => {
+      expect(yearOptions(2028, now)).toEqual([2026, 2027, 2028]);
+    });
+    it('l\'anno già selezionato resta tra le opzioni, anche fuori intervallo', () => {
+      expect(yearOptions(2024, now, 2020)).toEqual([2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]);
+      expect(yearOptions(2024, now, 2030)).toEqual([2024, 2025, 2026, 2027, 2028, 2029, 2030]);
+      expect(yearOptions(2024, now, 2025)).toEqual([2024, 2025, 2026, 2027]);
+    });
+    it('valori non validi vengono ignorati', () => {
+      expect(yearOptions(Number.NaN, now)).toEqual([2026, 2027]);
+      expect(yearOptions(2025.5, now)).toEqual([2026, 2027]);
+    });
+    it('ordine crescente e senza doppioni', () => {
+      const y = yearOptions(2019, now, 2023);
+      expect(y).toEqual([...new Set(y)].sort((a, b) => a - b));
+    });
   });
   it('etichette delle anagrafiche', () => {
     const l: Lookups = {

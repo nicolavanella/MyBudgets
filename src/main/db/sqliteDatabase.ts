@@ -59,7 +59,7 @@ export class SqliteDatabase extends SqliteExecutor {
   static open(path: string): SqliteDatabase {
     const raw = new BetterSqlite3(path);
     // Le chiavi esterne in SQLite sono disattivate di default: le vogliamo attive
-    // per mantenere lo stesso comportamento del DB MySQL originale.
+    // per mantenere il comportamento dello schema originale.
     raw.pragma('foreign_keys = ON');
     if (path !== ':memory:') raw.pragma('journal_mode = WAL');
     return new SqliteDatabase(raw);

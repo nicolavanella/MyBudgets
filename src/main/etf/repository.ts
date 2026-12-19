@@ -2,8 +2,8 @@ import type { EtfOperation, EtfOperationInput, EtfOperationType } from '../../sh
 import { nowSql, type Database, type SqlValue } from '../db/database';
 import { notFoundError, validationError } from '../errors';
 import { isValidIsoDate } from '../repositories/crudRepository';
+import { round2 } from '../../shared/math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round6 = (n: number) => Math.round((n + Number.EPSILON) * 1_000_000) / 1_000_000;
 
 export const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;

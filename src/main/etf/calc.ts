@@ -1,6 +1,6 @@
 import type { EtfOperation, EtfPosition, EtfRecap } from '../../shared/types';
+import { round2 } from '../../shared/math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round6 = (n: number) => Math.round((n + Number.EPSILON) * 1_000_000) / 1_000_000;
 
 /** Oltre questi giorni una quotazione è segnalata come «vecchia» (come nell'app PHP). */

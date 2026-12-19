@@ -1,4 +1,5 @@
 import type { Period, SummaryData, SummaryLine } from '../../shared/types';
+import { round2 } from '../../shared/math';
 
 /** Riga già unita a categoria, come serve al riepilogo. */
 export interface SummaryInputRow {
@@ -9,7 +10,6 @@ export interface SummaryInputRow {
   categoryPriority: number;
 }
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**
  * Numero di mesi su cui calcolare le medie (stessa logica dell'app PHP):

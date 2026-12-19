@@ -116,7 +116,7 @@ describe('lettura e validazione dei CSV', () => {
 });
 
 describe('importazione dei CSV (F18)', () => {
-  it('importa i CSV di gruppi e categorie esportati da MySQL (senza colonna type) e classifica i gruppi', async () => {
+  it('importa i CSV di gruppi e categorie di una versione precedente (senza colonna type) e classifica i gruppi', async () => {
     const target = await emptyDb();
     const files = [fixture('categorygroup.csv'), fixture('category.csv')];
     const inspected = inspectDatabaseCsv(files);

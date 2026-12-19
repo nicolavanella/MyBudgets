@@ -7,8 +7,8 @@ import { useAsync } from '../lib/useAsync';
 import { ChartCanvas } from './ChartCanvas';
 import { PIE_COLORS } from './EtfCharts';
 
-export const SAVED_COLOR = '#3b82f6';
-export const CUMULATIVE_COLOR = '#10b981';
+const SAVED_COLOR = '#3b82f6';
+const CUMULATIVE_COLOR = '#10b981';
 type Mode = 'name' | 'account';
 type Kind = 'saving' | 'investment';
 

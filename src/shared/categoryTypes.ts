@@ -29,7 +29,7 @@ const ID_TO_TYPE: Record<number, CategoryType> = { 1: 'INCOME', 2: 'EXPENSE', 3:
 
 /**
  * Deduce il tipo di un gruppo che non ce l'ha ancora (database importati da
- * MySQL o da vecchie versioni): prima dal nome, poi dalla convenzione degli id
+ * CSV o da vecchie versioni): prima dal nome, poi dalla convenzione degli id
  * dell'app PHP (1 Income, 2 Expense, 3 Saving, 4 Investment), altrimenti Generico.
  * ATTENZIONE: la migrazione SQL n. 3 (schema.ts) applica la stessa regola:
  * i due punti vanno tenuti allineati (c'è un test che lo verifica).

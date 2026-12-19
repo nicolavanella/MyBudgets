@@ -224,3 +224,13 @@ th.sortable { cursor: pointer; user-select: none; }
 [role="tabpanel"][hidden] { display: none; }
 .column-group { border: 0; margin: 0 0 6px; padding: 0; }
 .column-group legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }
+
+/* ===== Impostazioni: Info e Database ===== */
+.app-info-head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+.app-info-head h3 { margin: 0; font-size: 1.4em; }
+.app-info-head img { border-radius: 16px; }
+.info-list { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; margin: 12px 0 0; }
+.info-list dt { color: var(--muted); }
+.info-list dd { margin: 0; overflow-wrap: anywhere; }
+.license-text { white-space: pre-wrap; max-height: 50vh; overflow: auto; margin: 8px 0; font-family: inherit; }
+tfoot td { border-top: 2px solid var(--border); }

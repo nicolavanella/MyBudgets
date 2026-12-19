@@ -12,6 +12,7 @@ import { buildGroups, buildRecap, type PriceInfo } from './calc';
 import { KNOWN_TICKERS } from './knownTickers';
 import { EtfRepository, ISIN_RE } from './repository';
 import { fetchYahooQuote, YAHOO_BASE_URL } from './yahoo';
+import { round2 } from '../../shared/math';
 
 export interface EtfServiceDeps {
   now?: () => Date;
@@ -23,7 +24,6 @@ export interface EtfServiceDeps {
   yahooBaseUrl?: string;
 }
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Sezione ETF: panoramica filtrata, operazioni, prezzi da Yahoo Finance ed esportazione. */
 export class EtfService {

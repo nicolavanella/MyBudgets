@@ -2,6 +2,47 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versionamento [semantico](https://semver.org/lang/it/).
 
+## [0.12.0] — 2026-12-15
+
+### Aggiunto
+- **Impostazioni → Database** (F46), al posto di «Database MySQL»: elenco di tutte le tabelle con il numero di elementi e pulsante **Reset**, che ricrea il database da zero (copia del file, conferma digitando RESET, schema nuovo, dati di default; poi si riparte dalla registrazione). Solo amministratori.
+- **Impostazioni → Info** completa (F49): icona, nome, versione, descrizione, «Creato da» (`Nome`, da sostituire in `src/shared/appMeta.ts`), tecnologie usate con le versioni, licenza (link al testo del nuovo file `LICENSE`), utente e database.
+- File **LICENSE** (segnaposto da sostituire).
+- Nuove chiamate `getFirstEntryYear`, `getDatabaseOverview`, `resetDatabase`; `appInfo` riporta anche le versioni di Electron, Chromium, Node.js e SQLite.
+
+### Modificato
+- **Filtro Anno** (F47): parte dal primo anno in cui l'utente ha una voce (prima: 10 anni fa) e arriva a un anno nel futuro; test aggiornati.
+- `package.json`: licenza `SEE LICENSE IN LICENSE`, autore `Nome`.
+
+### Rimosso
+- **MySQL** (F48): importazione da MySQL e relativa scheda, `MysqlDatabase`, `mysqlImporter`, dipendenza `mysql2`, test e documentazione. I dati si importano da CSV.
+
+### Motivazioni
+- Semplificare l'app (un solo database), dare agli amministratori una vista sul database e la possibilità di ripartire da zero, e far partire i filtri dagli anni che contano davvero.
+
+### Impatto
+- Nessuna migrazione del database. Chi usava l'importazione da MySQL deve passare dai CSV. Il Reset è distruttivo (protetto da conferma e copia del file).
+- **Prossimo passo** (0.13.0): identificativi UUID al posto degli id numerici, riordino delle colonne con `createdAt`/`modifiedAt` in fondo e strumento temporaneo di mappatura degli identificativi.
+
+## [0.11.1] — 2026-12-14
+
+### Sicurezza
+- **Dipendenze**: `npm audit fix` ha eliminato la vulnerabilità **critica** (`cross-spawn`) e aggiornato le dipendenze entro gli intervalli già dichiarati: Electron 45.2.3 → 45.7.0, better-sqlite3 13.0.3 → 13.2.0, mysql2 3.24.6 → 3.26.6, vite 8.4.3, vitest 5.1.2, Playwright 1.66.0, chart.js 4.6.3 e altri. **Le dipendenze dell'app (quelle che finiscono nell'installer) non hanno vulnerabilità note** (`npm run audit:prod`: 0).
+- Restano 12 avvisi (11 moderati, 1 alto: `tar`, `glob`, `minimatch` e simili) **solo nella catena di electron-builder**, usata per costruire gli installer e non inclusa nell'app: dipendono da pacchetti interni di electron-builder, che è già alla versione più recente, e correggerli forzando versioni nuove romperebbe la creazione degli installer. Da riesaminare ad ogni aggiornamento di electron-builder.
+- **Electron**: la finestra non può più aprire nuove finestre né navigare fuori dalla pagina dell'app, e rifiuta ogni richiesta di permessi del browser (fotocamera, posizione…). Già attivi: `contextIsolation`, `sandbox`, nessun `nodeIntegration`, Content-Security-Policy.
+- La pipeline (`build.yml`) esegue `npm run audit:prod` e si ferma se le dipendenze dell'app hanno vulnerabilità moderate o superiori.
+
+### Modificato (pulizia, nessun cambiamento visibile)
+- `round2` e `round8` erano ripetute 14 volte: ora c'è una sola versione in `src/shared/math.ts`, con test.
+- Rimossi simboli mai usati (`ApiMethod`, `ENTITY_KEYS`, `ColumnSection`, `IMPORT_TABLE_NAMES`) e resi interni 17 valori e funzioni esportati senza motivo.
+- Commenti ripuliti (riferimenti di versione e testo orfano).
+
+### Motivazioni
+- Chiudere le vulnerabilità note, portare Electron all'ultima versione di sicurezza e togliere codice duplicato o inutilizzato.
+
+### Impatto
+- Nessun cambiamento di funzioni o di dati. L'aggiornamento di Electron e di better-sqlite3 è stato verificato con l'intera suite di test (unitari, integrazione, end-to-end).
+
 ## [0.11.0] — 2026-12-13
 
 ### Aggiunto

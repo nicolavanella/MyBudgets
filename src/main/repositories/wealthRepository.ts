@@ -1,8 +1,8 @@
 import type { WealthRow } from '../../shared/types';
 import { nowSql, type Database } from '../db/database';
 import { notFoundError, validationError } from '../errors';
+import { round2 } from '../../shared/math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function checkYear(year: number) {
   if (!Number.isInteger(year) || year < 1900 || year > 9999) throw validationError('Anno non valido', 'year');

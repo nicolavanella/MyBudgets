@@ -4,6 +4,7 @@ import type { Period, Row } from '../../shared/types';
 import { isForeignKeyError, nowSql, type Database, type SqlValue } from '../db/database';
 import { inUseError, notFoundError, validationError } from '../errors';
 import { dateClause, periodRange } from './period';
+import { round2 } from '../../shared/math';
 
 /** Tabella e chiave di ogni anagrafica referenziabile, per i controlli di esistenza. */
 const LOOKUP_TABLES: Record<LookupKey, { table: string; idColumn: string; userScoped: boolean; label: string }> = {
@@ -24,7 +25,6 @@ export function isValidIsoDate(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
 }
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 const isEmpty = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 

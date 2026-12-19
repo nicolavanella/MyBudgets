@@ -1,6 +1,6 @@
 import type { CryptoPosition, EtfPosition } from './types';
+import { round2 } from './math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Nome della fetta per le posizioni senza tag. */
 export const NO_TAG_LABEL = 'Senza tag';

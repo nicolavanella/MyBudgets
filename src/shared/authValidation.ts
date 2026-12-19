@@ -8,11 +8,11 @@ export interface FieldError {
   message: string;
 }
 
-export const USERNAME_RE = /^[A-Za-z0-9._-]{3,50}$/;
+const USERNAME_RE = /^[A-Za-z0-9._-]{3,50}$/;
 // Controllo volutamente semplice: una forma «qualcosa@dominio.tld» senza spazi.
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-export const PASSWORD_MIN = 8;
-export const PASSWORD_MAX = 128;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 128;
 
 export function validateUsername(value: string): string | null {
   const v = value.trim();

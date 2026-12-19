@@ -5,13 +5,13 @@ import type { Database, SqlValue } from '../db/database';
 import { dateClause, periodRange } from './period';
 import { parseSearchTerms, rowMatches } from './search';
 import { buildSummary, monthsForAverage, type SummaryInputRow } from './summary';
+import { round2 } from '../../shared/math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const num = (v: unknown) => round2(Number(v ?? 0));
 
 /**
  * Query di aggregazione per dashboard, conti, riepiloghi e recap.
- * Usa solo SQL portabile; le differenze (anno/mese) passano da `db.dialect`.
+ * Le differenze di sintassi (anno/mese) passano da `db.dialect`.
  */
 export class ReportRepository {
   constructor(private readonly db: Database) {}
@@ -166,7 +166,27 @@ export class ReportRepository {
   }
 
   /**
-   * Recap annuale (da 0.9.0 comprende le crypto: `crypto` = contributo per anno già calcolato da `CryptoService.recapByYear`) (calcolato in JS partendo da aggregazioni per anno, per restare portabile).
+   * Primo anno in cui l'utente ha una voce di entrate, spese, risparmi o investimenti (data di inizio per gli
+   * investimenti); `null` se non ne ha. Serve al filtro Anno, che parte da lì.
+   */
+  async getFirstEntryYear(userId: number): Promise<number | null> {
+    const row = await this.db.queryOne<{ d: string | null }>(
+      `SELECT MIN(d) AS d FROM (
+         SELECT MIN(\`date\`) AS d FROM \`income\` WHERE \`userID\` = ?
+         UNION ALL SELECT MIN(\`date\`) FROM \`expense\` WHERE \`userID\` = ?
+         UNION ALL SELECT MIN(\`date\`) FROM \`saving\` WHERE \`userID\` = ?
+         UNION ALL SELECT MIN(\`startDate\`) FROM \`investment\` WHERE \`userID\` = ?
+       )`,
+      [userId, userId, userId, userId],
+    );
+    const year = Number(String(row?.d ?? '').slice(0, 4));
+    return Number.isInteger(year) && year >= 1900 ? year : null;
+  }
+
+  /**
+   * Recap annuale, calcolato in JS partendo da aggregazioni per anno (per restare portabile).
+   * `crypto` è il contributo delle crypto per anno, già calcolato da `CryptoService.recapByYear`:
+   * investito netto in «Crypto», P/L delle posizioni aperte in «Profitti».
    * Investimenti = somma di `investedAmount` (come la dashboard); Profitti = `currentValue - investedAmount`
    * sugli investimenti che hanno un valore attuale (se manca, contano 0); Patrimonio = Risparmi + Investimenti + Profitti.
    */

@@ -24,7 +24,7 @@ export function parseColumnSettingKey(key: string): { section: string; userId: n
 }
 
 /** Nomi leggibili delle colonne di una sezione, per mostrare «Note, Tag» invece di `["notes","tags"]`. */
-export function columnLabels(section: string, keys: string[]): string[] {
+function columnLabels(section: string, keys: string[]): string[] {
   const all = new Map((COLUMN_SECTION_INFO[section]?.groups ?? []).flatMap((g) => g.columns.map((c) => [c.key, g.label ? `${g.label}: ${c.label}` : c.label] as const)));
   return keys.map((k) => all.get(k) ?? k);
 }

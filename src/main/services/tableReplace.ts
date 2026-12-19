@@ -16,10 +16,10 @@ export function toSqlValue(value: unknown): SqlValue {
 
 /**
  * Completa una riga prima dell'inserimento: i gruppi di categorie provenienti
- * da sorgenti senza il campo `type` (MySQL, vecchi CSV) vengono classificati
+ * da sorgenti senza il campo `type` (vecchi CSV) vengono classificati
  * per nome/id.
  */
-export function prepareRow(table: string, row: RowData): RowData {
+function prepareRow(table: string, row: RowData): RowData {
   if (table === 'categorygroup' && (row.type === undefined || row.type === null || row.type === '')) {
     return { ...row, type: inferGroupType(Number(row.id), String(row.name ?? '')) };
   }
@@ -40,7 +40,7 @@ export function prepareRow(table: string, row: RowData): RowData {
 }
 
 /** Messaggio comprensibile per un errore di inserimento SQLite. */
-export function describeSqlError(err: unknown): string {
+function describeSqlError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (/foreign key/i.test(msg)) return 'riferimento a un dato inesistente (chiave esterna)';
   const notNull = /NOT NULL constraint failed: (\S+)/i.exec(msg);
@@ -76,7 +76,7 @@ export function assertCascadeSafe(tables: string[]): void {
 }
 
 export interface ReplaceOptions {
-  /** Utente che sta importando: proprietario delle operazioni ETF provenienti da sorgenti senza `userID` (MySQL, vecchi CSV). */
+  /** Utente che sta importando: proprietario delle operazioni ETF provenienti da sorgenti senza `userID` (vecchi CSV). */
   defaultUserId?: number;
 }
 

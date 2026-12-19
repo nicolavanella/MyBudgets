@@ -1,9 +1,6 @@
 import type { CryptoOperation, CryptoPosition, CryptoRecap } from '../../shared/types';
 import { daysSince, OLD_PRICE_DAYS } from '../etf/calc';
-
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-/** Le crypto si frazionano fino all'ottavo decimale (1 satoshi = 0,00000001 BTC). */
-export const round8 = (n: number) => Math.round((n + Number.EPSILON) * 100_000_000) / 100_000_000;
+import { round2, round8 } from '../../shared/math';
 
 /** Sotto questa quantità una posizione è considerata chiusa (residui di arrotondamento). */
 export const QUANTITY_EPSILON = 0.000_000_005;

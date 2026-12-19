@@ -1,14 +1,14 @@
 /**
  * Astrazione minima sul database.
  *
- * Perché esiste: l'app usa SQLite, ma deve poter passare a MySQL (e importare
- * da esso) senza riscrivere i repository. I repository parlano solo con questa
- * interfaccia; le differenze di dialetto sono confinate in `Dialect` e negli
- * adattatori (`SqliteDatabase`, `MysqlDatabase`).
+ * Perché esiste: i repository parlano solo con questa interfaccia e non con
+ * `better-sqlite3`, così si possono provare con database in memoria e le
+ * differenze di sintassi restano confinate in `Dialect`. L'unico adattatore è
+ * `SqliteDatabase`.
  *
- * Convenzioni valide per ogni adattatore:
+ * Convenzioni:
  *  - parametri posizionali `?`;
- *  - identificatori quotati con backtick (supportati da SQLite e MySQL);
+ *  - identificatori quotati con backtick;
  *  - date come stringhe 'YYYY-MM-DD', importi come numeri JS.
  */
 
@@ -22,7 +22,7 @@ export interface ExecResult {
 
 /** Differenze di sintassi SQL tra i database supportati. */
 export interface Dialect {
-  readonly name: 'sqlite' | 'mysql';
+  readonly name: 'sqlite';
   /** Espressione SQL che estrae l'anno (intero) da una colonna data. */
   yearOf(column: string): string;
   /** Espressione SQL che estrae il mese (1-12) da una colonna data. */
@@ -33,12 +33,6 @@ export const SQLITE_DIALECT: Dialect = {
   name: 'sqlite',
   yearOf: (c) => `CAST(strftime('%Y', ${c}) AS INTEGER)`,
   monthOf: (c) => `CAST(strftime('%m', ${c}) AS INTEGER)`,
-};
-
-export const MYSQL_DIALECT: Dialect = {
-  name: 'mysql',
-  yearOf: (c) => `YEAR(${c})`,
-  monthOf: (c) => `MONTH(${c})`,
 };
 
 export interface Database {

@@ -10,7 +10,7 @@ function browserStorage() {
 }
 
 /** Istanza unica del tema per l'app, collegata a localStorage, matchMedia e al DOM. */
-export const themeStore: ThemeStore = createThemeStore({
+const themeStore: ThemeStore = createThemeStore({
   storage: browserStorage(),
   systemDark: () => window.matchMedia('(prefers-color-scheme: dark)').matches,
   onSystemChange: (listener) => {

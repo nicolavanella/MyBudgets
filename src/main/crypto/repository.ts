@@ -2,9 +2,8 @@ import type { CryptoOperation, CryptoOperationInput, CryptoOperationType } from 
 import { nowSql, type Database, type SqlValue } from '../db/database';
 import { notFoundError, validationError } from '../errors';
 import { isValidIsoDate } from '../repositories/crudRepository';
-import { round8 } from './calc';
+import { round2, round8 } from '../../shared/math';
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Simbolo: lettere/numeri (più `.`, `_`, `-`), massimo 20 caratteri, sempre maiuscolo. */
 export const SYMBOL_RE = /^[A-Z0-9][A-Z0-9._-]{0,19}$/;

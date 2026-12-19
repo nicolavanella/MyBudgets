@@ -14,7 +14,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
  * Converte un periodo in un intervallo di date [from, to).
  *
  * Si usano confronti su intervallo invece di funzioni SQL (MONTH()/YEAR()):
- * sono portabili tra SQLite e MySQL e possono sfruttare gli indici.
+ * sono SQL semplice e possono sfruttare gli indici.
  * Ritorna `null` per il periodo "tutto".
  */
 export function periodRange(period: Period): DateRange | null {

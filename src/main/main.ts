@@ -45,7 +45,7 @@ async function bootstrap(): Promise<void> {
   const requireAdmin = () => assertAdmin(db, session.getCurrentUserId());
 
   const api = {
-    ...createApi({ db, userContext: session, appVersion: app.getVersion(), dbPath, backup, afterImport: () => auth.revalidateSession() }),
+    ...createApi({ db, userContext: session, appVersion: app.getVersion(), dbPath, backup, defaultsDir, afterImport: () => auth.revalidateSession() }),
     ...createAuthApi(auth),
   };
   const methods = api as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -166,6 +166,15 @@ function createWindow(): void {
       sandbox: true,
     },
   });
+
+  // L'app è una sola pagina locale: nessuna nuova finestra e nessuna navigazione fuori da essa (anche se un
+  // contenuto inatteso provasse ad aprire un link), e nessun permesso del browser (fotocamera, posizione…).
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const appUrl = win.webContents.getURL.bind(win.webContents);
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url !== appUrl()) event.preventDefault();
+  });
+  win.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) void win.loadURL(devUrl);

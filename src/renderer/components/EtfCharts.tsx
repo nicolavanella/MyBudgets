@@ -7,8 +7,8 @@ import { ChartCanvas } from './ChartCanvas';
 
 /** Colori delle fette della torta (si ripetono se i tag sono più di 12); «Senza tag» è sempre grigio. */
 export const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#6366f1', '#a855f7'];
-export const INVESTED_COLOR = '#94a3b8';
-export const VALUE_COLOR = '#10b981';
+const INVESTED_COLOR = '#94a3b8';
+const VALUE_COLOR = '#10b981';
 const NO_TAG_COLOR = '#6c757d';
 
 interface PositionChartsProps {

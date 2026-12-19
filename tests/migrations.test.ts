@@ -10,7 +10,7 @@ const EXPECTED_TABLES = [
 ];
 
 describe('migrazioni', () => {
-  it('creano tutte le tabelle del DB MySQL originale', async () => {
+  it('creano tutte le tabelle dello schema originale', async () => {
     const db = SqliteDatabase.open(':memory:');
     await runMigrations(db, SQLITE_MIGRATIONS);
     const rows = await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
@@ -44,7 +44,7 @@ describe('migrazioni', () => {
     expect(codes).toEqual(['CHF', 'EUR', 'GBP', 'USD']);
   });
 
-  it('attivano le chiavi esterne (come MySQL)', async () => {
+  it('attivano le chiavi esterne', async () => {
     const f = await createFixture();
     await expect(
       f.db.execute('INSERT INTO `account` (`userID`,`name`,`currency`) VALUES (?,?,?)', [999, 'orfano', 'EUR']),

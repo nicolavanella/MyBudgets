@@ -111,7 +111,10 @@ describe('utente corrente (F11)', () => {
   });
 
   it('appInfo riporta versione, utente e percorso DB', async () => {
-    expect(await api.appInfo()).toEqual({ version: '0.1.0', userId: 3, username: 'mario', dbPath: ':memory:' });
+    const info = await api.appInfo();
+    expect(info).toMatchObject({ version: '0.1.0', userId: 3, username: 'mario', dbPath: ':memory:' });
+    expect(info.runtime.sqlite).toMatch(/^\d+\.\d+\.\d+/); // versione di SQLite; electron/chrome sono «—» fuori da Electron
+    expect(info.runtime.node).toMatch(/^\d+\./);
   });
 
   it('ensureUserExists crea l\'utente solo se manca', async () => {
@@ -151,43 +154,12 @@ describe('accesso richiesto (F20)', () => {
   });
 });
 
-describe('importazione MySQL via API (F12)', () => {
-  it('usa la connessione sorgente, importa e garantisce l\'utente corrente', async () => {
-    const source = await createFixture();
-    const target = SqliteDatabase.open(':memory:');
-    await runMigrations(target, SQLITE_MIGRATIONS);
-    current = 9; // utente che NON esiste nei dati importati
-    const apiT = createApi({
-      db: target, userContext: ctx, appVersion: '0', dbPath: '',
-      connectSource: async () => source.db,
-    });
-    const res = await apiT.importFromMysql({ host: 'h', port: 3306, user: 'u', password: 'p', database: 'mybudgets' });
-    expect(res.tables.user).toBe(2);
-    expect((await target.query('SELECT id FROM user ORDER BY id')).map((r) => r.id)).toEqual([3, 4, 9]);
-  });
-
-  it('errore di connessione -> IMPORT con messaggio chiaro', async () => {
-    const apiE = createApi({
-      db: f.db, userContext: ctx, appVersion: '0', dbPath: '',
-      connectSource: async () => { throw new Error('ECONNREFUSED'); },
-    });
-    await expect(apiE.importFromMysql({ host: 'h', port: 1, user: 'u', password: '', database: 'd' }))
-      .rejects.toMatchObject({ code: 'IMPORT', message: expect.stringContaining('ECONNREFUSED') });
-  });
-
-  it('senza il modulo mysql2 installato il messaggio è esplicito', async () => {
-    const { MysqlDatabase } = await import('../src/main/db/mysqlDatabase');
-    // In ambiente di test mysql2 è presente: forziamo comunque un host irraggiungibile.
-    await expect(MysqlDatabase.connect({ host: '127.0.0.1', port: 1, user: 'u', password: '', database: 'd' })).rejects.toThrow();
-  });
-});
-
 describe('funzioni riservate agli amministratori (F25)', () => {
   const call = (a: unknown, name: string, ...args: unknown[]) => (a as Record<string, (...x: unknown[]) => Promise<unknown>>)[name](...args);
   const ARGS: Record<string, unknown[]> = {
     listAppSettings: [], updateAppSetting: ['x', 'y'], deleteAppSetting: ['x'],
     listDatabaseTables: [], exportDatabaseCsv: [['user']], inspectDatabaseCsv: [[]], importDatabaseCsv: [[], ['expense']],
-    importFromMysql: [{ host: 'h', port: 1, user: 'u', password: '', database: 'd' }],
+    getDatabaseOverview: [], resetDatabase: ['RESET'],
     getBackupSettings: [], saveBackupSettings: [{ folder: null, enabled: false }], runBackupNow: [],
   };
 
@@ -196,7 +168,7 @@ describe('funzioni riservate agli amministratori (F25)', () => {
     const backup = new BackupService(f.db);
     // utente 3 amministratore, utente 4 normale
     await f.db.execute("UPDATE `user` SET `role` = 'admin' WHERE `id` = 3");
-    const as = createApi({ db: f.db, userContext: ctx, appVersion: '0', dbPath: '', backup, connectSource: async () => f.db, now });
+    const as = createApi({ db: f.db, userContext: ctx, appVersion: '0', dbPath: '', backup, now });
     return { as, folder };
   }
 

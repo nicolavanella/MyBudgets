@@ -6,7 +6,7 @@ import type {
   EtfOperation, EtfOperationInput, EtfOverview, EtfPriceFetchRow, EtfPriceSaveInput,
   AuthState, BackupLastRun, BackupSettings, ChangePasswordInput, ClaimInput, LoginInput, ProfileInput, PublicUser, RegisterInput,
   AccountMovement, AccountWithBalance, AppInfo, CsvExportResult, CsvFile, CsvImportResult,
-  DashboardData, DatabaseCsvExport, DatabaseCsvInspection, DatabaseImportResult, DatabaseTableInfo, IncomeByYearCategory, Lookups, MysqlConnectionConfig, MysqlImportResult,
+  DashboardData, DatabaseCsvExport, DatabaseCsvInspection, DatabaseImportResult, DatabaseResetResult, DatabaseTableInfo, IncomeByYearCategory, Lookups,
   Period, RecapRow, Row, SummaryData, WealthRow,
 } from './types';
 
@@ -60,6 +60,14 @@ export interface ApiContract {
   saveQuery(name: string, sql: string): Promise<SavedQuery>;
   deleteSavedQuery(id: number): Promise<void>;
 
+  /** Primo anno in cui l'utente ha una voce (entrate, spese, risparmi, investimenti); `null` se non ne ha. */
+  getFirstEntryYear(): Promise<number | null>;
+
+  /** Solo amministratori: tutte le tabelle del database con il numero di righe. */
+  getDatabaseOverview(): Promise<DatabaseTableInfo[]>;
+  /** Solo amministratori: ricrea il database da zero (copia di sicurezza, schema nuovo, dati di default). `confirmation` deve essere «RESET». */
+  resetDatabase(confirmation: string): Promise<DatabaseResetResult>;
+
   getDashboard(period: Period): Promise<DashboardData>;
   getAccountsWithBalance(search?: string): Promise<AccountWithBalance[]>;
   getAccountMovements(accountId: number): Promise<AccountMovement[]>;
@@ -75,7 +83,6 @@ export interface ApiContract {
   /** Esporta Spese, Entrate, Risparmi, Investimenti, Conti o Trasferimenti (con nomi leggibili). */
   exportEntityCsv(key: EntityKey, period?: Period, search?: string): Promise<CsvExportResult>;
   importExpensesCsv(text: string): Promise<CsvImportResult>;
-  importFromMysql(config: MysqlConnectionConfig): Promise<MysqlImportResult>;
 
   /** Tabelle del database con il numero di righe (per la scelta di cosa esportare). */
   listDatabaseTables(): Promise<DatabaseTableInfo[]>;
@@ -136,7 +143,6 @@ export interface AuthApiContract {
 /** L'API completa vista dall'interfaccia. */
 export type AppApi = ApiContract & AuthApiContract;
 
-export type ApiMethod = keyof AppApi;
 
 /** Messaggio dell'errore UNAUTHENTICATED: l'interfaccia lo riconosce per tornare alla pagina di accesso. */
 export const AUTH_REQUIRED_MESSAGE = 'Accesso richiesto';

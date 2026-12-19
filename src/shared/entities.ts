@@ -42,7 +42,7 @@ export interface FieldMeta {
 
 export interface EntityMeta {
   key: EntityKey;
-  /** Nome della tabella nel database (uguale a quello del DB MySQL originale). */
+  /** Nome della tabella nel database (uguale a quello del database). */
   table: string;
   label: string;
   labelPlural: string;
@@ -280,7 +280,6 @@ export const ENTITIES: Record<EntityKey, EntityMeta> = {
   },
 };
 
-export const ENTITY_KEYS = Object.keys(ENTITIES) as EntityKey[];
 
 export function isEntityKey(value: unknown): value is EntityKey {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ENTITIES, value);

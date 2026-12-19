@@ -43,11 +43,20 @@ export function defaultPeriod(filter: Period['filter'] = 'month', now: Date = ne
   return { filter, month: now.getMonth() + 1, year: now.getFullYear() };
 }
 
-/** Anni selezionabili: da 15 anni fa a un anno nel futuro. */
-export function yearOptions(now: Date = new Date()): number[] {
-  const y = now.getFullYear();
+/**
+ * Anni selezionabili nel filtro Anno: dal primo anno in cui c'è una voce (entrate, spese, risparmi, investimenti;
+ * vedi `getFirstEntryYear`) fino a un anno nel futuro, in ordine crescente.
+ *  - Senza voci (`null`) si parte dall'anno corrente.
+ *  - L'anno corrente c'è sempre (anche se la prima voce è futura) e così l'anno eventualmente già selezionato
+ *    (`selectedYear`), per non lasciare il menu senza valore.
+ */
+export function yearOptions(firstEntryYear: number | null = null, now: Date = new Date(), selectedYear?: number): number[] {
+  const current = now.getFullYear();
+  const known = [firstEntryYear, selectedYear].filter((y): y is number => typeof y === 'number' && Number.isInteger(y));
+  const from = Math.min(current, ...known);
+  const to = Math.max(current + 1, ...known);
   const out: number[] = [];
-  for (let i = y - 10; i <= y + 1; i++) out.push(i);
+  for (let y = from; y <= to; y++) out.push(y);
   return out;
 }
 

@@ -4,7 +4,7 @@ import { runMigrations } from '../src/main/db/migrate';
 import { IMPORT_TABLES, SQLITE_MIGRATIONS } from '../src/main/db/schema';
 import { SqliteDatabase } from '../src/main/db/sqliteDatabase';
 import { exportDatabaseCsv, importDatabaseCsv, inspectDatabaseCsv } from '../src/main/services/dbCsv';
-import { importFromDatabase } from '../src/main/services/mysqlImporter';
+import { replaceTables } from '../src/main/services/tableReplace';
 import { pickEtfOwner } from '../src/main/services/tableReplace';
 import { createFixture } from './helpers';
 
@@ -49,27 +49,26 @@ describe('proprietario delle operazioni ETF importate (F29)', () => {
     expect(await f.db.query('SELECT * FROM etf')).toEqual([]);
   });
 
-  it('una sorgente senza userID (vecchio MySQL): le operazioni vanno all\'utente che importa se tra gli utenti importati, altrimenti al 3, altrimenti al primo', async () => {
-    const source = (userIds: number[]) =>
-      ({
-        dialect: { name: 'sqlite' },
-        query: async (sql: string) => {
-          if (sql.includes('`user`')) return userIds.map((id) => ({ id, username: `u${id}`, fullname: 'x', email: `u${id}@e.it`, password: '', role: 'user', avatar: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' }));
-          if (sql.includes('`etf`')) return [{ id: 1, data_operazione: '2026-01-10', operazione: 'ACQUISTO', broker: 'DEGIRO', titolo: 'T', isin: 'IE00B4L5Y983', prezzo: 10, quantita: 1, sub_totale: 10, cambio: null, commissione: 0, totale: 10, tags: null }];
-          return [];
-        },
-      }) as never;
+  it('operazioni senza userID (vecchie esportazioni): vanno all\'utente che importa se tra gli utenti importati, altrimenti al 3, altrimenti al primo', async () => {
+    const plan = (userIds: number[]) => {
+      const p = new Map<string, Record<string, unknown>[]>(IMPORT_TABLES.map((t) => [t.table, []]));
+      p.set('user', userIds.map((id) => ({ id, username: `u${id}`, fullname: 'x', email: `u${id}@e.it`, password: '', role: 'user', avatar: null, createdAt: '2026-01-01 00:00:00', modifiedAt: '2026-01-01 00:00:00' })));
+      p.set('etf', [{ id: 1, data_operazione: '2026-01-10', operazione: 'ACQUISTO', broker: 'DEGIRO', titolo: 'T', isin: 'IE00B4L5Y983', prezzo: 10, quantita: 1, sub_totale: 10, cambio: null, commissione: 0, totale: 10, tags: null }]);
+      return p;
+    };
+    const run = (db: Awaited<ReturnType<typeof emptyDb>>, userIds: number[], defaultUserId?: number) =>
+      db.transaction((tx) => replaceTables(tx, plan(userIds), { defaultUserId }));
     const t1 = await emptyDb();
-    await importFromDatabase(source([3, 8]), t1, { defaultUserId: 8 });
+    await run(t1, [3, 8], 8);
     expect(await ownersOf(t1)).toEqual(['1:8']);
     const t2 = await emptyDb();
-    await importFromDatabase(source([3, 8]), t2, { defaultUserId: 99 }); // chi importa non è tra gli utenti importati
+    await run(t2, [3, 8], 99); // chi importa non è tra gli utenti importati
     expect(await ownersOf(t2)).toEqual(['1:3']);
     const t3 = await emptyDb();
-    await importFromDatabase(source([5, 8]), t3);
+    await run(t3, [5, 8]);
     expect(await ownersOf(t3)).toEqual(['1:5']);
     const t4 = await emptyDb();
-    await expect(importFromDatabase(source([]), t4)).rejects.toThrow(/Nessun utente a cui assegnare le operazioni ETF/);
+    await expect(run(t4, [])).rejects.toThrow(/Nessun utente a cui assegnare le operazioni ETF/);
     expect(await t4.query('SELECT * FROM etf')).toEqual([]);
   });
 

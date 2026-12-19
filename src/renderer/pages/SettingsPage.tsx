@@ -1,27 +1,28 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { AppInfoPanel } from '../components/AppInfoPanel';
+import { DatabasePanel } from '../components/DatabasePanel';
 import type {
-  BackupSettings, CsvFile, DatabaseCsvInspection, DatabaseImportResult, MysqlConnectionConfig, MysqlImportResult,
+  BackupSettings, CsvFile, DatabaseCsvInspection, DatabaseImportResult,
 } from '../../shared/types';
 import { api, errorMessage, files } from '../lib/api';
 import { formatDateTimeUtc, formatSize } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 
-type TabId = 'info' | 'backup' | 'csv' | 'mysql';
+type TabId = 'info' | 'backup' | 'csv' | 'database';
 
 const TABS: { id: TabId; label: string; adminOnly: boolean; note?: string }[] = [
   { id: 'info', label: 'Info', adminOnly: false },
   { id: 'backup', label: 'Backup automatico', adminOnly: true, note: 'Il backup riguarda i dati di tutti gli utenti ed è riservato agli amministratori.' },
   { id: 'csv', label: 'Esporta/Importa database (CSV)', adminOnly: true, note: "L'esportazione e l'importazione del database riguardano i dati di tutti gli utenti e sono riservate agli amministratori." },
-  { id: 'mysql', label: 'Database MySQL', adminOnly: true, note: "L'importazione da MySQL riguarda i dati di tutti gli utenti ed è riservata agli amministratori." },
+  { id: 'database', label: 'Database', adminOnly: true, note: "L'elenco delle tabelle e il Reset riguardano i dati di tutti gli utenti e sono riservati agli amministratori." },
 ];
 
 /**
- * Impostazioni divise in schede: Info, Backup automatico, Esporta/Importa database (CSV), Database MySQL.
+ * Impostazioni divise in schede: Info, Backup automatico, Esporta/Importa database (CSV), Database.
  * Le schede sul database sono riservate agli amministratori (agli altri mostrano una nota). I pannelli restano
  * montati e si nascondono soltanto: cambiando scheda non si perde ciò che si stava facendo (es. un'anteprima di importazione).
  */
 export function SettingsPage({ onDataChanged, dataVersion, isAdmin }: { onDataChanged: () => void; dataVersion: number; isAdmin: boolean }) {
-  const info = useAsync(() => api.appInfo(), [dataVersion]);
   const [tab, setTab] = useState<TabId>('info');
 
   // Frecce sinistra/destra spostano la selezione tra le schede (come da convenzione dei tab).
@@ -68,18 +69,7 @@ export function SettingsPage({ onDataChanged, dataVersion, isAdmin }: { onDataCh
         ))}
       </div>
 
-      {panel('info', (
-        <section className="card" data-testid="app-info">
-          <h3>Informazioni</h3>
-          {info.data && (
-            <ul className="plain">
-              <li>Versione: {info.data.version}</li>
-              <li>Utente: {info.data.username} (ID {info.data.userId})</li>
-              <li>Database: <code>{info.data.dbPath}</code></li>
-            </ul>
-          )}
-        </section>
-      ))}
+      {panel('info', <AppInfoPanel dataVersion={dataVersion} />)}
       {panel('backup', <BackupCard dataVersion={dataVersion} />)}
       {panel('csv', (
         <>
@@ -87,7 +77,7 @@ export function SettingsPage({ onDataChanged, dataVersion, isAdmin }: { onDataCh
           <DatabaseImport onDataChanged={onDataChanged} />
         </>
       ))}
-      {panel('mysql', <MysqlImport onDataChanged={onDataChanged} />)}
+      {panel('database', <DatabasePanel dataVersion={dataVersion} onDataChanged={onDataChanged} />)}
     </div>
   );
 }
@@ -348,48 +338,6 @@ function DatabaseImport({ onDataChanged }: { onDataChanged: () => void }) {
       )}
       {message && <p className={message.error ? 'error import-message' : 'info'} data-testid="db-import-info">{message.text}</p>}
       {result && <ul className="plain">{Object.entries(result.tables).map(([t, n]) => <li key={t}>{t}: {n}</li>)}</ul>}
-    </section>
-  );
-}
-
-/** Copia tutti i dati dal vecchio database MySQL (sola lettura). */
-function MysqlImport({ onDataChanged }: { onDataChanged: () => void }) {
-  const [cfg, setCfg] = useState<MysqlConnectionConfig>({ host: 'localhost', port: 3306, user: '', password: '', database: 'mybudgets' });
-  const [busy, setBusy] = useState(false);
-  const [mysqlMsg, setMysqlMsg] = useState<string | null>(null);
-  const [mysqlRes, setMysqlRes] = useState<MysqlImportResult | null>(null);
-
-  async function importMysql() {
-    if (!window.confirm('Tutti i dati attuali dell\'app verranno SOSTITUITI con quelli del database MySQL. Continuare?')) return;
-    setBusy(true);
-    setMysqlMsg(null);
-    try {
-      const res = await api.importFromMysql(cfg);
-      setMysqlRes(res);
-      setMysqlMsg(`Importazione completata: ${res.total} righe copiate.`);
-      onDataChanged();
-    } catch (err) { setMysqlMsg(errorMessage(err)); setMysqlRes(null); }
-    finally { setBusy(false); }
-  }
-
-  const set = <K extends keyof MysqlConnectionConfig>(k: K, v: MysqlConnectionConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
-
-  return (
-    <section className="card">
-      <h3>Importa dal database MySQL</h3>
-      <p className="muted">Copia tutti i dati dal vecchio database MySQL (sola lettura) sostituendo quelli presenti nell'app.</p>
-      <div className="form-grid">
-        <label><span>Host</span><input aria-label="Host" value={cfg.host} onChange={(e) => set('host', e.target.value)} /></label>
-        <label><span>Porta</span><input aria-label="Porta" type="number" value={cfg.port} onChange={(e) => set('port', Number(e.target.value))} /></label>
-        <label><span>Utente</span><input aria-label="Utente MySQL" value={cfg.user} onChange={(e) => set('user', e.target.value)} /></label>
-        <label><span>Password</span><input aria-label="Password MySQL" type="password" value={cfg.password} onChange={(e) => set('password', e.target.value)} /></label>
-        <label><span>Database</span><input aria-label="Database" value={cfg.database} onChange={(e) => set('database', e.target.value)} /></label>
-      </div>
-      <div className="toolbar"><button className="primary" disabled={busy || !cfg.user} onClick={importMysql}>{busy ? 'Importazione…' : 'Importa da MySQL'}</button></div>
-      {mysqlMsg && <p>{mysqlMsg}</p>}
-      {mysqlRes && (
-        <ul className="plain">{Object.entries(mysqlRes.tables).map(([t, n]) => <li key={t}>{t}: {n}</li>)}</ul>
-      )}
     </section>
   );
 }
